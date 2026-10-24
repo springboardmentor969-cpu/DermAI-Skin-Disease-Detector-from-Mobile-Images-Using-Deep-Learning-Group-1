@@ -11,13 +11,13 @@ def assess_quality(image_bgr):
     problems = []
     if min(h, w) < 224:
         problems.append("low resolution")
-    if blur < 50:
+    if blur < 8:
         problems.append("blurry")
     if brightness < 50:
         problems.append("too dark")
     if brightness > 220:
         problems.append("overexposed")
-    if contrast < 20:
+    if contrast < 8:
         problems.append("low contrast")
 
     if not problems:
