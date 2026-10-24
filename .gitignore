@@ -8,3 +8,5 @@ mlruns/
 node_modules/
 mlflow.db
 ml/training/*.png
+backend/dermai.db
+backend/uploads/
