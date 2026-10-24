@@ -10,3 +10,6 @@ mlflow.db
 ml/training/*.png
 backend/dermai.db
 backend/uploads/
+ml/demo_images/
+ml/inference/lesion_out/
+ml/inference/*.jpg

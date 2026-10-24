@@ -2,7 +2,7 @@ import argparse
 import time
 
 import albumentations as A
-import mlflow
+
 import numpy as np
 import timm
 import torch
@@ -59,6 +59,7 @@ def evaluate(model, loader, device):
 
 
 def main():
+    import mlflow
     p = argparse.ArgumentParser()
     p.add_argument("--model", default="resnet50")
     p.add_argument("--epochs", type=int, default=15)
