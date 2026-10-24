@@ -27,31 +27,34 @@ export default function Login({ onLogin }) {
     }
   };
 
-  return (
-    <form onSubmit={submit} style={{ maxWidth: 360, margin: "60px auto", textAlign: "left" }}>
-      <h2>DermAI {mode === "login" ? "Login" : "Register"}</h2>
-      {mode === "register" && (
-        <>
-          <input placeholder="Full name" value={fullName}
-                 onChange={(e) => setFullName(e.target.value)} required />
-          <select value={role} onChange={(e) => setRole(e.target.value)}>
-            <option value="patient">Patient</option>
-            <option value="clinician">Clinician</option>
-            <option value="researcher">Researcher</option>
-            <option value="ml_engineer">ML Engineer</option>
-          </select>
-        </>
-      )}
-      <input placeholder="Email" type="email" value={email}
-             onChange={(e) => setEmail(e.target.value)} required />
-      <input placeholder="Password (min 8 characters)" type="password" value={password}
-             onChange={(e) => setPassword(e.target.value)} required />
-      <button type="submit">{mode === "login" ? "Login" : "Register"}</button>
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
-      <p style={{ cursor: "pointer", color: "#646cff" }}
-         onClick={() => setMode(mode === "login" ? "register" : "login")}>
-        {mode === "login" ? "No account? Register" : "Have an account? Login"}
-      </p>
-    </form>
+    return (
+    <div className="login-wrap">
+      <form onSubmit={submit} className="card">
+        <h2>DermAI {mode === "login" ? "Login" : "Register"}</h2>
+        {mode === "register" && (
+          <>
+            <input placeholder="Full name" value={fullName}
+                   onChange={(e) => setFullName(e.target.value)} required />
+            <select value={role} onChange={(e) => setRole(e.target.value)}>
+              <option value="patient">Patient</option>
+              <option value="clinician">Clinician</option>
+              <option value="researcher">Researcher</option>
+              <option value="ml_engineer">ML Engineer</option>
+            </select>
+          </>
+        )}
+        <input placeholder="Email" type="email" value={email}
+               onChange={(e) => setEmail(e.target.value)} required />
+        <input placeholder="Password (min 8 characters)" type="password" value={password}
+               onChange={(e) => setPassword(e.target.value)} required />
+        <button type="submit" style={{ width: "100%" }}>
+          {mode === "login" ? "Login" : "Register"}
+        </button>
+        {error && <p className="error">{error}</p>}
+        <p className="link" onClick={() => setMode(mode === "login" ? "register" : "login")}>
+          {mode === "login" ? "No account? Register" : "Have an account? Login"}
+        </p>
+      </form>
+    </div>
   );
 }
