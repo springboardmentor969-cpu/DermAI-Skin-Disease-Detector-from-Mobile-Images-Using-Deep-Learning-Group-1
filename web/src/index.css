@@ -65,3 +65,10 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); }
 .login-wrap { max-width: 380px; margin: 80px auto; }
 .login-wrap h2 { color: var(--brand); text-align: center; }
 .link { cursor: pointer; color: var(--brand); text-align: center; }
+.card { overflow-x: auto; }
+table { min-width: 620px; }
+.bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 14px; }
+.bar-label { width: 170px; }
+.bar { flex: 1; height: 10px; background: var(--border); border-radius: 6px; overflow: hidden; }
+.bar-fill { height: 100%; background: var(--brand); }
+button:disabled { background: #94a3b8; cursor: not-allowed; }

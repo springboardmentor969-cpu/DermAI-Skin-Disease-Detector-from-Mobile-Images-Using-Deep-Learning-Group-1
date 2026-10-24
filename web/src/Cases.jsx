@@ -5,6 +5,8 @@ export default function Cases() {
   const [cases, setCases] = useState([]);
   const [form, setForm] = useState({ patient_code: "", age: "", gender: "", body_location: "" });
   const [msg, setMsg] = useState("");
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
 
   const load = async () => {
     const res = await api.get("/cases");
@@ -44,6 +46,19 @@ export default function Cases() {
     }
   };
 
+  const analyze = async (caseId) => {
+    setBusy(true);
+    setMsg(`Analyzing case ${caseId}...`);
+    try {
+      const res = await api.post(`/cases/${caseId}/analyze`);
+      setResult({ caseId, ...res.data });
+      setMsg(`Analysis complete for case ${caseId}`);
+    } catch (err) {
+      setMsg(err.response?.data?.detail?.toString() || "Analysis failed");
+    }
+    setBusy(false);
+  };
+
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
   return (
@@ -64,11 +79,33 @@ export default function Cases() {
         {msg && <p className="msg">{msg}</p>}
       </div>
 
+      {result && (
+        <div className="card">
+          <h3>Analysis result: case #{result.caseId}</h3>
+          <p><b>Predicted condition:</b> {result.predicted_name}</p>
+          <p><b>Confidence:</b> {(result.confidence * 100).toFixed(1)}%</p>
+          <p><b>Image quality:</b> {result.quality}</p>
+          <p><b>Risk category:</b> <span className="badge">{result.risk_category}</span></p>
+          <p><b>Top predictions</b></p>
+          {result.top_n.map((t) => (
+            <div key={t.class} className="bar-row">
+              <span className="bar-label">{t.name}</span>
+              <div className="bar"><div className="bar-fill"
+                   style={{ width: `${t.prob * 100}%` }} /></div>
+              <span>{(t.prob * 100).toFixed(1)}%</span>
+            </div>
+          ))}
+          <p className="disclaimer">Model: {result.model_version}</p>
+          <p className="disclaimer">{result.disclaimer}</p>
+        </div>
+      )}
+
       <div className="card">
         <h3>Cases</h3>
         <table>
           <thead>
-            <tr><th>ID</th><th>Location</th><th>Status</th><th>Images</th><th>Quality</th><th>Upload</th></tr>
+            <tr><th>ID</th><th>Location</th><th>Status</th><th>Images</th>
+                <th>Quality</th><th>Upload</th><th>Analyze</th></tr>
           </thead>
           <tbody>
             {cases.map((c) => (
@@ -85,6 +122,11 @@ export default function Cases() {
                            e.target.value = "";
                            upload(c.id, f);
                          }} />
+                </td>
+                <td>
+                  <button disabled={busy || !c.images} onClick={() => analyze(c.id)}>
+                    Analyze
+                  </button>
                 </td>
               </tr>
             ))}
