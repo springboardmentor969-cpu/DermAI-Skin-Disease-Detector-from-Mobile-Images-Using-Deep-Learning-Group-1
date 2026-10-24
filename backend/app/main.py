@@ -8,6 +8,14 @@ Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="DermAI API",
               description="AI-assisted skin image analysis. Not a medical diagnosis.")
+from fastapi.middleware.cors import CORSMiddleware
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 app.include_router(auth_router)
 app.include_router(cases_router)
 
