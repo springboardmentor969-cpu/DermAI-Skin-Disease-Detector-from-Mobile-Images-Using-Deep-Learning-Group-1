@@ -6,3 +6,5 @@ ml/data/
 mlruns/
 .env
 node_modules/
+mlflow.db
+ml/training/*.png
