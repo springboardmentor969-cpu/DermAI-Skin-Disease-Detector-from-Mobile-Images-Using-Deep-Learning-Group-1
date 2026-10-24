@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+ml/data/
+*.pt
+*.pth
+mlruns/
+.env
+node_modules/
