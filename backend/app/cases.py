@@ -1,7 +1,10 @@
+import sys
 import uuid
 from pathlib import Path
 from typing import Optional
 
+import cv2
+import numpy as np
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -10,6 +13,11 @@ from . import models
 from .auth import audit
 from .database import get_db
 from .security import get_current_user
+
+# make ml/inference importable from the backend
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "ml" / "inference"))
+from quality import assess_quality  # noqa: E402
 
 router = APIRouter(prefix="/cases", tags=["cases"])
 
@@ -32,7 +40,6 @@ def get_own_case(case_id: int, db: Session, user: models.User) -> models.Case:
     case = db.get(models.Case, case_id)
     if case is None:
         raise HTTPException(404, "Case not found")
-    # Patients may only access their own cases; clinicians and admins see all
     if user.role == models.Role.patient and case.created_by != user.id:
         raise HTTPException(403, "Not your case")
     return case
@@ -67,7 +74,8 @@ def list_cases(db: Session = Depends(get_db),
         q = q.filter(models.Case.created_by == user.id)
     return [{"id": c.id, "patient_id": c.patient_id,
              "body_location": c.body_location, "status": c.status,
-             "created_at": c.created_at, "images": len(c.images)}
+             "created_at": c.created_at, "images": len(c.images),
+             "last_quality": c.images[-1].quality_label if c.images else None}
             for c in q.order_by(models.Case.id.desc()).all()]
 
 
@@ -81,13 +89,24 @@ async def upload_image(case_id: int, file: UploadFile = File(...),
     content = await file.read()
     if len(content) > MAX_BYTES:
         raise HTTPException(400, "File too large (max 10 MB)")
+
+    img = cv2.imdecode(np.frombuffer(content, np.uint8), cv2.IMREAD_COLOR)
+    if img is None:
+        raise HTTPException(400, "File is not a readable image")
+    quality = assess_quality(img)
+    if quality["label"] == "poor":
+        audit(db, user.id, "image_rejected", ", ".join(quality["problems"]))
+        raise HTTPException(
+            422, "Image rejected, please retake: " + ", ".join(quality["problems"]))
+
     ext = ".png" if file.content_type == "image/png" else ".jpg"
     saved = UPLOAD_DIR / f"{uuid.uuid4().hex}{ext}"
     saved.write_bytes(content)
     image = models.Image(case_id=case.id, filename=file.filename or saved.name,
-                         path=str(saved))
+                         path=str(saved), quality_label=quality["label"])
     db.add(image)
     db.commit()
     db.refresh(image)
     audit(db, user.id, "upload_image", f"image {image.id} case {case.id}")
-    return {"id": image.id, "case_id": case.id, "filename": image.filename}
+    return {"id": image.id, "case_id": case.id, "filename": image.filename,
+            "quality": quality}

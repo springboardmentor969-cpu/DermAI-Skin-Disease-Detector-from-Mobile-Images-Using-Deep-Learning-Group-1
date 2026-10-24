@@ -34,8 +34,10 @@ export default function Cases() {
     const data = new FormData();
     data.append("file", file);
     try {
-      await api.post(`/cases/${caseId}/images`, data);
-      setMsg(`Image uploaded to case ${caseId}`);
+      const res = await api.post(`/cases/${caseId}/images`, data);
+      const q = res.data.quality;
+      const note = q && q.problems.length ? ` (${q.problems.join(", ")})` : "";
+      setMsg(`Image uploaded to case ${caseId}. Quality: ${q ? q.label : "not checked"}${note}`);
       load();
     } catch (err) {
       setMsg(err.response?.data?.detail?.toString() || "Upload failed");
@@ -66,7 +68,7 @@ export default function Cases() {
         <h3>Cases</h3>
         <table>
           <thead>
-            <tr><th>ID</th><th>Location</th><th>Status</th><th>Images</th><th>Upload</th></tr>
+            <tr><th>ID</th><th>Location</th><th>Status</th><th>Images</th><th>Quality</th><th>Upload</th></tr>
           </thead>
           <tbody>
             {cases.map((c) => (
@@ -75,9 +77,14 @@ export default function Cases() {
                 <td>{c.body_location}</td>
                 <td><span className="badge">{c.status}</span></td>
                 <td>{c.images}</td>
+                <td>{c.last_quality || "-"}</td>
                 <td>
                   <input type="file" accept="image/jpeg,image/png" style={{ margin: 0 }}
-                         onChange={(e) => upload(c.id, e.target.files[0])} />
+                         onChange={(e) => {
+                           const f = e.target.files[0];
+                           e.target.value = "";
+                           upload(c.id, f);
+                         }} />
                 </td>
               </tr>
             ))}
