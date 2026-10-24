@@ -1,14 +1,16 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
-from .import models
+from . import models
+from .analyze import router as analyze_router
 from .auth import router as auth_router
-from .database import Base, engine
 from .cases import router as cases_router
+from .database import Base, engine
+
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="DermAI API",
               description="AI-assisted skin image analysis. Not a medical diagnosis.")
-from fastapi.middleware.cors import CORSMiddleware
 
 app.add_middleware(
     CORSMiddleware,
@@ -16,8 +18,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 app.include_router(auth_router)
 app.include_router(cases_router)
+app.include_router(analyze_router)
+
 
 @app.get("/health")
 def health():
