@@ -75,6 +75,10 @@ class Analysis(Base):
     risk_category = Column(String)
     status = Column(String, default="completed")
     created_at = Column(DateTime, default=datetime.utcnow)
+    review_status = Column(String, default="pending")   # pending / reviewed
+    clinician_notes = Column(Text)
+    reviewed_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
 
 
 class AuditLog(Base):
