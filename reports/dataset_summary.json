@@ -1,0 +1,23 @@
+{
+  "status": "METADATA_ONLY",
+  "metadata_file": "data\\raw\\metadata\\HAM10000_metadata.csv",
+  "total_records": 10015,
+  "existing_images_count": 0,
+  "missing_images_count": 10015,
+  "duplicate_image_ids": 0,
+  "unreadable_sample_failures": 0,
+  "image_id_column": "image_id",
+  "label_column": "dx",
+  "lesion_id_column": "lesion_id",
+  "class_distribution": {
+    "nv": 6705,
+    "mel": 1113,
+    "bkl": 1099,
+    "bcc": 514,
+    "akiec": 327,
+    "vasc": 142,
+    "df": 115
+  },
+  "unknown_classes": [],
+  "unique_lesions": 7470
+}

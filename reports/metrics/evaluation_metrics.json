@@ -1,0 +1,129 @@
+{
+  "overall_accuracy": 0.0984,
+  "balanced_accuracy": 0.1429,
+  "macro_f1": 0.0256,
+  "weighted_f1": 0.0176,
+  "confusion_matrix": [
+    [
+      0,
+      0,
+      0,
+      0,
+      46,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      89,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      160,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      14,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      147,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      1018,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      20,
+      0,
+      0
+    ]
+  ],
+  "classes": [
+    "akiec",
+    "bcc",
+    "bkl",
+    "df",
+    "mel",
+    "nv",
+    "vasc"
+  ],
+  "per_class_metrics": {
+    "akiec": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1_score": 0.0,
+      "support": 46
+    },
+    "bcc": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1_score": 0.0,
+      "support": 89
+    },
+    "bkl": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1_score": 0.0,
+      "support": 160
+    },
+    "df": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1_score": 0.0,
+      "support": 14
+    },
+    "mel": {
+      "precision": 0.0984,
+      "recall": 1.0,
+      "f1_score": 0.1792,
+      "support": 147
+    },
+    "nv": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1_score": 0.0,
+      "support": 1018
+    },
+    "vasc": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1_score": 0.0,
+      "support": 20
+    }
+  },
+  "model_architecture": "mobilenet_v3_large",
+  "model_version": "mobilenet_v3_large-v1",
+  "dataset": "HAM10000 Held-Out Test Split (15%)",
+  "total_test_samples": 1494,
+  "avg_inference_latency_ms": 47.01
+}
