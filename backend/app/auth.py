@@ -9,7 +9,9 @@ from sqlalchemy.orm import Session
 from .database import get_db
 from .models import User, AuditLog
 
-SECRET_KEY = os.getenv("JWT_SECRET_KEY", "dermai-milestone1-secret-jwt-key-2026")
+SECRET_KEY = os.getenv("JWT_SECRET_KEY")
+if not SECRET_KEY:
+    raise RuntimeError("JWT_SECRET_KEY environment variable is required")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24
 
