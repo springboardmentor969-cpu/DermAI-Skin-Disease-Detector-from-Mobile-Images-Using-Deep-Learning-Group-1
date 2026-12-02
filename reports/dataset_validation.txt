@@ -1,0 +1,19 @@
+=================================================================
+DermAI HAM10000 DATASET VALIDATION REPORT
+=================================================================
+Validation Status:   METADATA_ONLY
+Metadata Records:    10015
+Images Detected:     0
+Missing Images:      10015
+Duplicate Image IDs: 0
+Unique Lesions:      7470
+
+Class Distribution (HAM10000 7-Class Diagnosis):
+  - nv    :  6705 (66.95%)  [Melanocytic nevi]
+  - mel   :  1113 (11.11%)  [Melanoma]
+  - bkl   :  1099 (10.97%)  [Benign keratosis-like lesions]
+  - bcc   :   514 ( 5.13%)  [Basal cell carcinoma]
+  - akiec :   327 ( 3.27%)  [Actinic keratoses and intraepithelial carcinoma / Bowen's disease]
+  - vasc  :   142 ( 1.42%)  [Vascular lesions]
+  - df    :   115 ( 1.15%)  [Dermatofibroma]
+=================================================================
