@@ -1,6 +1,7 @@
 from datetime import datetime
+from typing import Optional
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr
 
 from .models import Role
 
@@ -8,8 +9,8 @@ from .models import Role
 class UserCreate(BaseModel):
     email: EmailStr
     full_name: str
-    password: str = Field(min_length=8)
-    role: Role = Role.patient
+    password: str
+    request_clinician: bool = False
 
 
 class UserOut(BaseModel):
@@ -17,6 +18,10 @@ class UserOut(BaseModel):
     email: EmailStr
     full_name: str
     role: Role
+    requested_role: Optional[str] = None
+    phone: Optional[str] = None
+    organization: Optional[str] = None
+    last_login_at: Optional[datetime] = None
     created_at: datetime
 
     class Config:
@@ -25,4 +30,29 @@ class UserOut(BaseModel):
 
 class Token(BaseModel):
     access_token: str
+    refresh_token: Optional[str] = None
     token_type: str = "bearer"
+
+
+class RefreshIn(BaseModel):
+    refresh_token: str
+
+
+class ProfilePatch(BaseModel):
+    full_name: Optional[str] = None
+    phone: Optional[str] = None
+    organization: Optional[str] = None
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str
+    new_password: str
+
+
+class ForgotIn(BaseModel):
+    email: str
+
+
+class ResetIn(BaseModel):
+    token: str
+    new_password: str

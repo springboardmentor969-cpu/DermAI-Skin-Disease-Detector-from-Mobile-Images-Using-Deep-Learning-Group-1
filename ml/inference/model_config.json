@@ -1,0 +1,29 @@
+{
+  "version": "v3.0",
+  "models": [
+    {
+      "name": "resnet50",
+      "arch": "resnet50",
+      "ckpt": "best_resnet50.pt"
+    },
+    {
+      "name": "efficientnet_b0_hp",
+      "arch": "efficientnet_b0",
+      "ckpt": "best_efficientnet_b0_hp.pt"
+    }
+  ],
+  "temperature": 1.1,
+  "low_confidence": 0.71,
+  "mel_threshold": 0.33,
+  "malignant": [
+    "mel",
+    "bcc"
+  ],
+  "premalignant": [
+    "akiec"
+  ],
+  "calibration": {
+    "ece_before": 0.0208,
+    "ece_after": 0.0206
+  }
+}

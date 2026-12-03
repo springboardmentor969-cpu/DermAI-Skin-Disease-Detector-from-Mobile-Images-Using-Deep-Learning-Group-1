@@ -24,7 +24,31 @@ class User(Base):
     hashed_password = Column(String, nullable=False)
     role = Column(Enum(Role), default=Role.patient, nullable=False)
     is_active = Column(Boolean, default=True)
+    requested_role = Column(String, nullable=True)
+    phone = Column(String, nullable=True)
+    organization = Column(String, nullable=True)
+    last_login_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class RefreshToken(Base):
+    __tablename__ = "refresh_tokens"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), index=True)
+    token_hash = Column(String, unique=True, index=True, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    expires_at = Column(DateTime, nullable=False)
+    revoked = Column(Boolean, default=False)
+
+
+class PasswordReset(Base):
+    __tablename__ = "password_resets"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), index=True)
+    token_hash = Column(String, unique=True, index=True, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    expires_at = Column(DateTime, nullable=False)
+    used = Column(Boolean, default=False)
 
 
 class Patient(Base):
@@ -73,9 +97,10 @@ class Analysis(Base):
     confidence = Column(Float)
     top_n = Column(JSON)
     risk_category = Column(String)
+    risk_reasons = Column(JSON)
     status = Column(String, default="completed")
     created_at = Column(DateTime, default=datetime.utcnow)
-    review_status = Column(String, default="pending")   # pending / reviewed
+    review_status = Column(String, default="pending")
     clinician_notes = Column(Text)
     reviewed_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     reviewed_at = Column(DateTime, nullable=True)
@@ -87,4 +112,14 @@ class AuditLog(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     action = Column(String, nullable=False)
     detail = Column(Text)
+    created_at = Column(DateTime, default=datetime.utcnow)
+class Notification(Base):
+    __tablename__ = "notifications"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    title = Column(String, nullable=False)
+    message = Column(Text, nullable=False)
+    notification_type = Column(String, default="info")
+    is_read = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)

@@ -22,3 +22,25 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+@"
+
+# Model checkpoints - keep out of normal Git upload
+*.pt
+*.pth
+*.onnx
+
+# Private datasets and uploaded images
+backend/uploads/
+uploads/
+ml/data/
+ml/demo_images/
+
+# Generated model outputs
+ml/inference/lesion_out/
+ml/inference/explain_out/
+ml/training/unet_evaluation/
+
+# Local test files
+*.npz
+"@ | Add-Content .gitignore
+ml/training/batch_check.png

@@ -29,3 +29,15 @@
 - Not reached: sens 0.85-0.90 goal. Next: more models, higher resolution,
   calibration
 - Operating-point rule (to be fixed before test): TBD
+## Milestone 2 summary
+- Image quality: Laplacian blur, brightness, contrast, resolution; thresholds
+  calibrated on 200 real images plus synthetic degradations; poor images rejected on upload.
+- Lesion detection: baseline (Otsu + central contour, ignores border-touching blobs).
+  11/21 correct, 4 partial, 6 not found, 0 wrong outlines on held-out demo images.
+  Shown in the result card. Not yet used as the classifier input. U-Net planned.
+- Classification: ResNet50, EfficientNet-B0, MobileNetV3-Large, ensemble. Tables in
+  docs/model_comparison_val.md.
+- Selection rule (fixed before touching test): highest macro F1 on validation,
+  with melanoma sensitivity and false alarms reported alongside. Selected:
+  ensemble of ResNet50 + EfficientNet-B0 (val macro F1 0.771).
+- Test set not used yet.

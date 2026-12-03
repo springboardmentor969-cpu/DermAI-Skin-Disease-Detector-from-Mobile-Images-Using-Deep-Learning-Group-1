@@ -82,19 +82,37 @@ export default function Cases() {
       {result && (
         <div className="card">
           <h3>Analysis result: case #{result.caseId}</h3>
-          <p><b>Predicted condition:</b> {result.predicted_name}</p>
-          <p><b>Confidence:</b> {(result.confidence * 100).toFixed(1)}%</p>
-          <p><b>Image quality:</b> {result.quality}</p>
-          <p><b>Risk category:</b> <span className="badge">{result.risk_category}</span></p>
-          <p><b>Top predictions</b></p>
-          {result.top_n.map((t) => (
-            <div key={t.class} className="bar-row">
-              <span className="bar-label">{t.name}</span>
-              <div className="bar"><div className="bar-fill"
-                   style={{ width: `${t.prob * 100}%` }} /></div>
-              <span>{(t.prob * 100).toFixed(1)}%</span>
+          <div className="result-grid">
+            <div>
+              <p><b>Predicted condition:</b> {result.predicted_name}</p>
+              <p><b>Confidence:</b> {(result.confidence * 100).toFixed(1)}%</p>
+              <p><b>Image quality:</b> {result.quality}</p>
+              <p><b>Risk category:</b> <span className="badge">{result.risk_category}</span></p>
+              <p><b>Top predictions</b></p>
+              {result.top_n.map((t) => (
+                <div key={t.class} className="bar-row">
+                  <span className="bar-label">{t.name}</span>
+                  <div className="bar"><div className="bar-fill"
+                       style={{ width: `${t.prob * 100}%` }} /></div>
+                  <span>{(t.prob * 100).toFixed(1)}%</span>
+                </div>
+              ))}
             </div>
-          ))}
+            {result.lesion && (
+              <div>
+                <p><b>Lesion detection</b> (baseline)</p>
+                {result.lesion.overlay_b64 && (
+                  <img className="lesion-img" alt="Lesion outline"
+                       src={`data:image/jpeg;base64,${result.lesion.overlay_b64}`} />
+                )}
+                <p className="disclaimer">
+                  {result.lesion.found
+                    ? `Lesion outlined (green) with region of interest (blue). Area ${(result.lesion.area_fraction * 100).toFixed(0)}% of the image.`
+                    : "No reliable lesion region found by the baseline detector."}
+                </p>
+              </div>
+            )}
+          </div>
           <p className="disclaimer">Model: {result.model_version}</p>
           <p className="disclaimer">{result.disclaimer}</p>
         </div>

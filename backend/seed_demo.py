@@ -8,8 +8,10 @@ USERS = [
     ("patient@demo.com", "Demo Patient", "patient"),
     ("doctor@demo.com", "Dr Demo", "clinician"),
     ("admin@demo.com", "Demo Admin", "admin"),
+    ("researcher@demo.com", "Demo Researcher", "researcher"),
+    ("mlengineer@demo.com", "Demo ML Engineer", "ml_engineer"),
 ]
-PASSWORD = "demo12345"   # all lowercase
+PASSWORD = "demo12345"   # lowercase letters and digits
 
 db = SessionLocal()
 for email, name, role in USERS:
@@ -20,4 +22,4 @@ for email, name, role in USERS:
 db.commit()
 print("Demo accounts ready (password: demo12345):")
 for email, _, role in USERS:
-    print(" ", role.ljust(10), email)
+    print(" ", role.ljust(12), email)
