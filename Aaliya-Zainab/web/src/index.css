@@ -1,0 +1,604 @@
+:root {
+  --paper: #faf7f2; --card: #fffdf9; --ink: #1f1b16; --muted: #7a7268;
+  --line: #e8e1d6; --accent: #c2562f; --accent-soft: #f6e3da; --accent-ink: #7a2f14;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink);
+  font-family: "Segoe UI", system-ui, sans-serif; text-align: left; }
+#root { max-width: none; margin: 0; padding: 0; }
+h1, h2, h3, .brand { font-family: Georgia, "Times New Roman", serif; font-weight: 600; margin-top: 0; }
+button { cursor: pointer; font-family: inherit; }
+
+.role-patient { --accent: #c2562f; --accent-soft: #f6e3da; --accent-ink: #7a2f14; }
+.role-clinician { --accent: #3d4fb5; --accent-soft: #e1e5f7; --accent-ink: #222d73; }
+.role-admin { --accent: #b7791f; --accent-soft: #f6ead2; --accent-ink: #5f3b08; }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+  padding: 24px; margin-bottom: 20px; }
+.muted { color: var(--muted); font-size: 14px; }
+.error { color: #b42318; font-size: 14px; }
+
+input, select { width: 100%; padding: 11px 12px; margin-bottom: 12px; font-size: 15px;
+  border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); }
+input:focus, select:focus { outline: 2px solid var(--accent); border-color: transparent; }
+.btn { background: var(--accent); color: #fff; border: 0; border-radius: 10px;
+  padding: 12px 22px; font-size: 15px; font-weight: 600; }
+.btn:hover { filter: brightness(0.92); }
+.btn:disabled { background: #b9b2a8; cursor: not-allowed; }
+.btn-line { background: transparent; color: var(--accent); border: 1.5px solid var(--accent); }
+.ghost { background: transparent; border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 14px; color: var(--ink); }
+.ghost-light { background: transparent; border: 1px solid rgba(255,255,255,.4);
+  border-radius: 8px; padding: 8px 14px; color: #fff; }
+
+/* login */
+.auth { min-height: 100vh; display: grid; grid-template-columns: 1.1fr 1fr; }
+.auth-hero { background: #2b2118; color: #f5ebe0; padding: 64px; display: flex;
+  flex-direction: column; justify-content: center; }
+.auth-hero h1 { font-size: 56px; margin-bottom: 16px; color: #e9906b; }
+.hero-line { font-family: Georgia, serif; font-size: 26px; line-height: 1.35; max-width: 460px; }
+.hero-small { opacity: .7; margin-top: 24px; }
+.auth-form { display: flex; align-items: center; justify-content: center; padding: 32px; }
+.auth-card { width: 100%; max-width: 380px; }
+.auth-card h2 { font-size: 28px; }
+.link { color: var(--accent); cursor: pointer; text-align: center; margin-top: 16px; }
+
+/* layouts */
+.layout-top .topnav { display: flex; align-items: center; gap: 28px; padding: 14px 32px;
+  background: var(--card); border-bottom: 1px solid var(--line); }
+.layout-top .brand { font-size: 24px; color: var(--accent); }
+.layout-top nav { display: flex; gap: 6px; }
+.layout-top main { max-width: 860px; margin: 32px auto; padding: 0 20px; }
+.layout-top .nav-btn { background: none; border: 0; padding: 8px 14px; font-size: 15px;
+  border-bottom: 2px solid transparent; color: var(--muted); }
+.layout-top .nav-btn.active { color: var(--ink); border-bottom-color: var(--accent); }
+
+.layout-side { display: grid; grid-template-columns: 250px 1fr; min-height: 100vh; }
+.layout-side aside { background: var(--accent-ink); color: #fff; padding: 24px 16px;
+  display: flex; flex-direction: column; gap: 10px; position: sticky; top: 0; height: 100vh; }
+.role-admin.layout-side aside { background: #23211f; }
+.layout-side .brand { font-size: 26px; }
+.layout-side nav { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+.layout-side .nav-btn { background: none; border: 0; color: rgba(255,255,255,.75);
+  text-align: left; padding: 11px 14px; border-radius: 10px; font-size: 15px; }
+.layout-side .nav-btn.active { background: rgba(255,255,255,.14); color: #fff; }
+.layout-side main { padding: 32px 40px; max-width: 1100px; }
+.chip { display: inline-block; align-self: flex-start; background: var(--accent);
+  color: #fff; border-radius: 999px; padding: 3px 12px; font-size: 12px; letter-spacing: .04em; }
+.spacer { flex: 1; }
+.who { font-size: 14px; opacity: .85; }
+.foot { text-align: center; color: var(--muted); font-size: 12px; padding: 24px; }
+
+/* upload + results */
+.drop { display: block; border: 2px dashed var(--accent); border-radius: 18px;
+  padding: 34px; text-align: center; background: var(--accent-soft); cursor: pointer; }
+.drop input { display: none; }
+.drop img { max-height: 260px; max-width: 100%; border-radius: 12px; }
+.ring { position: relative; display: inline-block; }
+.ring svg { display: block; }
+.ring-bg { fill: none; stroke: var(--line); stroke-width: 10; }
+.ring-fg { fill: none; stroke: var(--accent); stroke-width: 10; stroke-linecap: round; }
+.ring-text { position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; font-family: Georgia, serif; }
+.ring-text small { font-family: "Segoe UI", sans-serif; color: var(--muted); font-size: 11px; }
+.result { display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: center; }
+.risk { display: inline-block; padding: 5px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+.risk-review { background: #fbe3d6; color: #8a2f0b; border: 1px solid #efb99d; }
+.risk-low { background: #e3f1e8; color: #1f5d38; border: 1px solid #b7dcc4; }
+.img-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 20px; }
+.img-row img { width: 100%; border-radius: 12px; border: 1px solid var(--line); }
+.other { margin: 14px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 14px; }
+.item { display: grid; grid-template-columns: 96px 1fr auto; gap: 18px; align-items: center; }
+.thumb { width: 96px; height: 96px; object-fit: cover; border-radius: 12px; }
+.img-ph { background: var(--line); min-height: 96px; border-radius: 12px; }
+.note { background: var(--accent-soft); border-radius: 10px; padding: 10px 14px; margin-top: 10px; font-size: 14px; }
+
+@media (max-width: 800px) {
+  .auth { grid-template-columns: 1fr; } .auth-hero { display: none; }
+  .layout-side { grid-template-columns: 1fr; }
+  .layout-side aside { position: static; height: auto; }
+  .result, .item { grid-template-columns: 1fr; }
+}
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 20px; }
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+.tile b { display: block; font-family: Georgia, serif; font-size: 34px; color: var(--accent); }
+.tile span { color: var(--muted); font-size: 13px; }
+.tile.alert b { color: #b42318; }
+.hbar { display: grid; grid-template-columns: 150px 1fr 44px; gap: 10px; align-items: center; margin-bottom: 8px; font-size: 14px; }
+.hbar-track { height: 10px; background: var(--line); border-radius: 6px; overflow: hidden; }
+.hbar-fill { height: 100%; background: var(--accent); }
+.split { display: grid; grid-template-columns: 340px 1fr; gap: 20px; align-items: start; }
+.list-item { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; cursor: pointer; }
+.list-item:hover { border-color: var(--accent); }
+.list-item.active { border-color: var(--accent); background: var(--accent-soft); }
+.list-item h4 { margin: 0 0 4px; font-family: Georgia, serif; }
+.tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.tab { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; color: var(--muted); }
+.tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.table th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.table th, .table td { padding: 10px 8px; border-bottom: 1px solid var(--line); }
+.table select { width: auto; margin: 0; padding: 6px 8px; }
+.pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; background: var(--accent-soft); color: var(--accent-ink); }
+.pill-off { background: #eee; color: #777; }
+textarea { width: 100%; min-height: 110px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; background: #fff; color: var(--ink); margin-bottom: 12px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin: 14px 0; }
+.facts div { background: var(--paper); border-radius: 10px; padding: 10px 12px; }
+.facts small { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+@media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+.qcard { border-radius: 14px; padding: 16px 18px; margin-top: 16px; border: 1px solid; }
+.qcard p { margin: 6px 0; }
+.q-good { background: #e3f1e8; border-color: #b7dcc4; color: #1f5d38; }
+.q-acceptable { background: #fdf3d7; border-color: #ecd48b; color: #6b4e08; }
+.q-poor { background: #fbe3d6; border-color: #efb99d; color: #8a2f0b; }
+.qhead { display: flex; align-items: center; gap: 10px; font-size: 18px; font-family: Georgia, serif; }
+.qdot { width: 12px; height: 12px; border-radius: 50%; background: currentColor; }
+.qcard .facts div { background: rgba(255,255,255,.65); color: var(--ink); }
+.tips { margin: 8px 0; padding-left: 18px; color: var(--ink); font-size: 14px; }
+.reviewbox { border-radius: 14px; padding: 16px 18px; margin: 18px 0; border: 1px solid; }
+.review-yes { background: #fbe3d6; border-color: #efb99d; }
+.review-no { background: #e3f1e8; border-color: #b7dcc4; }
+.reviewbox h3 { margin: 0 0 6px; font-size: 18px; }
+.reviewbox ul { margin: 8px 0 0; padding-left: 18px; font-size: 14px; }
+.reviewbox .muted { margin: 4px 0 0; }
+.btn-row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+.notice { background: var(--accent-soft); color: var(--accent-ink); border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
+.check { display: flex; align-items: flex-start; gap: 10px; margin: 4px 0 14px; font-size: 14px; color: var(--muted); }
+.check input { width: auto; margin: 3px 0 0; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+.btn-sm { padding: 7px 14px; font-size: 13px; }
+.btn-danger { background: #fff; color: #b42318; border: 1.5px solid #e4a59f; }
+.btn-danger:hover { background: #fbe9e7; filter: none; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0 14px; }
+.edit-panel { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 18px; }
+.pill-req { background: #fde8c8; color: #7a4a05; }
+.req { margin-top: 6px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.role-researcher { --accent: #1f7a6d; --accent-soft: #d8efea; --accent-ink: #0f4a42; }
+.role-ml_engineer { --accent: #7b3fa0; --accent-soft: #eadcf3; --accent-ink: #46225f; }
+.risk-high { background: #f8d4d0; color: #7a1410; border: 1px solid #e59a93; }
+.risk-mod { background: #fdf0cf; color: #6b4e08; border: 1px solid #ecd48b; }
+.img-row.four { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.compare img { width: 100%; border-radius: 12px; border: 1px solid var(--line); }
+@media (max-width: 800px) { .compare { grid-template-columns: 1fr; } }
+
+/* ---- Notifications ---- */
+.notification-area {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.notification-bell {
+  position: relative;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 19px;
+  cursor: pointer;
+}
+
+.notification-count {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  background: #b42318;
+  color: white;
+  border-radius: 50%;
+  min-width: 19px;
+  height: 19px;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.notification-panel {
+  position: absolute;
+  top: 48px;
+  right: 0;
+  width: 340px;
+  max-width: calc(100vw - 30px);
+  max-height: 420px;
+  overflow-y: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  box-shadow: 0 8px 28px rgba(0,0,0,.14);
+  z-index: 100;
+}
+
+.notification-item {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.notification-item.unread {
+  background: var(--accent-soft);
+  padding: 12px;
+  border-radius: 9px;
+}
+
+.notification-item p {
+  margin: 5px 0;
+  color: var(--muted);
+}
+
+.notification-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.notification-actions button,
+.notification-header button {
+  background: transparent;
+  border: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.notification-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+@media (max-width: 600px) {
+  .notification-panel {
+    right: -90px;
+  }
+}
+.layout-side .notification-panel {
+  left: 0;
+  right: auto;
+  width: 340px;
+  max-width: calc(100vw - 300px);
+  z-index: 200;
+}
+/* Darker notification text */
+.notification-panel {
+  color: #1f1b16;
+}
+
+.notification-panel strong,
+.notification-panel b {
+  color: #17130f;
+}
+
+.notification-panel p {
+  color: #40382f;
+}
+
+.notification-panel small {
+  color: #51483f;
+}
+
+.notification-panel button {
+  color: #7a2f14;
+  font-weight: 600;
+}
+
+/* =====================================
+   DermAI - Dark Premium Authentication
+   ===================================== */
+
+.dermai-auth {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1fr 0.9fr;
+  background: #111714;
+  color: #f4f6f4;
+  font-family: Inter, "Segoe UI", sans-serif;
+}
+
+.dermai-auth-intro {
+  position: relative;
+  min-height: 100vh;
+  padding: 52px 8%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  background: #151e1b;
+  border-right: 1px solid #29352f;
+}
+
+.dermai-brand,
+.dermai-mobile-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 23px;
+  font-weight: 650;
+  letter-spacing: -0.8px;
+}
+
+.dermai-brand-mark {
+  width: 38px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: #244b40;
+  color: #a8d5c4;
+  font-size: 21px;
+  font-weight: 700;
+}
+
+.dermai-intro-content {
+  max-width: 520px;
+  margin: 60px auto;
+}
+
+.dermai-eyebrow {
+  color: #86b5a3;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+
+.dermai-intro-content h1 {
+  margin: 24px 0 18px;
+  color: #f4f6f4;
+  font-size: clamp(38px, 5vw, 62px);
+  line-height: 1.12;
+  font-weight: 600;
+  letter-spacing: -2px;
+}
+
+.dermai-intro-content > p {
+  max-width: 430px;
+  color: #aab8b0;
+  font-size: 16px;
+  line-height: 1.8;
+}
+
+.dermai-intro-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 42px;
+  color: #c0cdc6;
+  font-size: 12px;
+}
+
+.dermai-note-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #72b59a;
+}
+
+.dermai-intro-footer {
+  color: #718078;
+  font-size: 10px;
+  letter-spacing: 2px;
+}
+
+.dermai-intro-footer span {
+  margin: 0 8px;
+  color: #72b59a;
+}
+
+.dermai-auth-panel {
+  min-height: 100vh;
+  padding: 48px 9%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #111714;
+}
+
+.dermai-auth-form-wrap {
+  width: 100%;
+  max-width: 410px;
+}
+
+.dermai-mobile-brand {
+  display: none;
+  margin-bottom: 45px;
+}
+
+.dermai-form-heading {
+  margin-bottom: 34px;
+}
+
+.dermai-form-heading h2 {
+  margin: 14px 0 9px;
+  color: #f4f6f4;
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -1px;
+}
+
+.dermai-form-heading p {
+  margin: 0;
+  color: #94a39a;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.dermai-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.dermai-field {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.dermai-field > span {
+  color: #dce5df;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.dermai-field input {
+  width: 100%;
+  min-height: 49px;
+  box-sizing: border-box;
+  padding: 0 15px;
+  border: 1px solid #34443b;
+  border-radius: 7px;
+  outline: none;
+  background: #19221d;
+  color: #f4f6f4;
+  font: inherit;
+  font-size: 14px;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.dermai-field input::placeholder {
+  color: #77867d;
+}
+
+.dermai-field input:focus {
+  border-color: #75ae96;
+  background: #1c2922;
+}
+
+.dermai-password-hint {
+  margin: -10px 0 0;
+  color: #91a097;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.dermai-clinician-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  color: #aebbb3;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.dermai-clinician-option input {
+  margin-top: 3px;
+  accent-color: #72b59a;
+}
+
+.dermai-submit {
+  min-height: 49px;
+  margin-top: 5px;
+  border: 1px solid #72a990;
+  border-radius: 7px;
+  background: #477b64;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s;
+}
+
+.dermai-submit:hover:not(:disabled) {
+  background: #568b73;
+  transform: translateY(-1px);
+}
+
+.dermai-submit:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.dermai-auth-links {
+  margin-top: 24px;
+  text-align: center;
+}
+
+.dermai-auth-links button {
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: #83bca3;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.dermai-auth-links button:hover {
+  color: #b4ddc9;
+  text-decoration: underline;
+}
+
+.dermai-auth-links p {
+  margin-top: 18px;
+  color: #95a39b;
+  font-size: 13px;
+}
+
+.dermai-disclaimer {
+  margin-top: 55px;
+  padding-top: 18px;
+  border-top: 1px solid #29352f;
+  color: #78877e;
+  font-size: 11px;
+  line-height: 1.7;
+  text-align: center;
+}
+
+.dermai-message {
+  margin-bottom: 18px;
+  padding: 13px 15px;
+  border-radius: 7px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.dermai-notice {
+  border: 1px solid #3c6753;
+  background: #1b3026;
+  color: #b8ddc7;
+}
+
+.dermai-error {
+  border: 1px solid #814747;
+  background: #351f20;
+  color: #ffb6b6;
+}
+
+@media (max-width: 800px) {
+  .dermai-auth {
+    grid-template-columns: 1fr;
+  }
+
+  .dermai-auth-intro {
+    display: none;
+  }
+
+  .dermai-auth-panel {
+    min-height: 100vh;
+    padding: 35px 24px;
+  }
+
+  .dermai-mobile-brand {
+    display: flex;
+  }
+
+  .dermai-disclaimer {
+    margin-top: 40px;
+  }
+}
+
+@media (max-width: 420px) {
+  .dermai-form-heading h2 {
+    font-size: 27px;
+  }
+
+  .dermai-auth-panel {
+    padding: 28px 20px;
+  }
+}

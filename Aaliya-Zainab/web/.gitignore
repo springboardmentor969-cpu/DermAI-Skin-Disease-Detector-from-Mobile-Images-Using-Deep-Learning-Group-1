@@ -1,0 +1,46 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+@"
+
+# Model checkpoints - keep out of normal Git upload
+*.pt
+*.pth
+*.onnx
+
+# Private datasets and uploaded images
+backend/uploads/
+uploads/
+ml/data/
+ml/demo_images/
+
+# Generated model outputs
+ml/inference/lesion_out/
+ml/inference/explain_out/
+ml/training/unet_evaluation/
+
+# Local test files
+*.npz
+"@ | Add-Content .gitignore
+ml/training/batch_check.png

@@ -1,0 +1,86 @@
+
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+
+# Node dependencies and builds
+node_modules/
+dist/
+dist-ssr/
+build/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Databases - may contain user information
+*.db
+*.sqlite
+*.sqlite3
+
+# Uploaded files and patient data
+uploads/*
+!uploads/.gitkeep
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Local test data and generated outputs
+large_test.jpg
+*.local
+.DS_Store
+
+# Editor settings
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Model and training caches
+wandb/
+mlruns/
+lightning_logs/
+
+# DermAI private uploads and local datasets
+backend/uploads/
+uploads/
+ml/data/
+ml/demo_images/
+
+# Generated inference and evaluation outputs
+ml/inference/lesion_out/
+ml/inference/explain_out/
+ml/training/unet_evaluation/
+ml/inference/dark_test.jpg
+ml/inference/lesion_sheet.jpg
+top3_mask_review.png
+top3_unet_predictions.png
+
+# Local test files and training cache
+*.npz
+large_test.jpg
+
+# Model checkpoints
+*.pt
+*.pth
+*.onnx
