@@ -6,3 +6,5 @@ backend/.venv/
 *.db
 **/node_modules/
 milestone2_test_output/
+
+ml_pipeline/lesion_detection_backup.py
