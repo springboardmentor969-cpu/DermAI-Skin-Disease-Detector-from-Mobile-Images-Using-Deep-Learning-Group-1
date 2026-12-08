@@ -175,9 +175,3 @@ Production checklist: HTTPS only, a strong `SECRET_KEY`, `CORS_ORIGINS` set to y
 
 ---
 
-## 9. Limitations (state these in your report)
-
-- HAM10000 contains **dermoscopic** images. Accuracy on ordinary phone photos will be lower. For real mobile use, fine-tune on a mobile-image dataset such as PAD-UFES-20.
-- The dataset is skewed towards lighter skin types. Performance on darker skin is not established.
-- The rule engine v0.1 is a working fallback for demos, not a validated model.
-- Grad-CAM shows which regions influenced the model, not whether the prediction is correct.
