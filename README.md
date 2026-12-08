@@ -364,7 +364,8 @@ The HAM10000 dataset is made available under the **Creative Commons Attribution-
 ## 17. Medical Disclaimer
 
 > **DermAI is an educational research prototype for skin-lesion image classification. Its predictions are based on dataset classes and statistical correlations; they may be inaccurate or unrepresentative. DermAI is NOT a diagnostic tool and must NEVER replace assessment, biopsy, or staging by a certified physician or dermatologist. Always seek immediate professional medical attention for suspicious, changing, bleeding, or concerning skin lesions.**
-#   D e r m A I  
+#   D e r m A I 
+ 
  
 =======
 ## Milestone 1 (Weeks 1 & 2) — Project Initialization, Dataset & Core Setup
@@ -434,5 +435,4 @@ python3 preprocessing_pipeline.py --input ../sample_data/images/sample_02_melano
 cd frontend
 npm install
 npm run dev
-```
->>>>>>> origin/sivaranjani-M
+`
