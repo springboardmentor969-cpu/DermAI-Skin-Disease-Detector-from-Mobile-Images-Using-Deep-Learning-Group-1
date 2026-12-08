@@ -1,438 +1,183 @@
 # DermAI: Skin Disease Detector from Mobile Images Using Deep Learning
-<<<<<<< HEAD
 
-[![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/downloads/release/python-3110/)
-[![PyTorch](https://img.shields.io/badge/PyTorch-2.2+-ee4c2c.svg)](https://pytorch.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688.svg)](https://fastapi.tiangolo.com/)
-[![React](https://img.shields.io/badge/React-18.2+-61dafb.svg)](https://react.dev/)
-[![License: Academic Research](https://img.shields.io/badge/License-Academic_Research-lightgrey.svg)](LICENSE)
+A full-stack platform for screening skin lesions from phone or dermoscopic photos. It has a FastAPI backend, a web frontend, PyTorch models trained on HAM10000, Grad-CAM explanations, case management, reports, dashboards, evaluation, model versioning and a Docker deployment.
+
+> **Screening and decision support only.** DermAI does not make a medical diagnosis. Every output says so, and a qualified clinician must interpret the result.
 
 ---
 
-## 1. Project Objective
+## 1. Quick start (5 minutes, no GPU needed)
 
-**DermAI** is an AI-powered skin lesion image classification research prototype built using deep learning and computer vision. The system is designed to accept clinical or dermoscopic skin lesion images (uploaded from mobile devices or desktop computers), assess basic image quality heuristics, preprocess the input, classify the lesion into dataset-defined diagnostic categories using a convolutional neural network (MobileNetV3 / EfficientNet-B0), provide model interpretability via Grad-CAM (Gradient-weighted Class Activation Mapping), track local analysis history, and present the results in a modern clinical research dashboard.
+**Windows 11 / Python 3.11 (recommended package route):** run `setup_windows.cmd`, then `verify_windows.cmd`, then `run_local.cmd` from CMD. See `WINDOWS_SETUP_NOTES.md`. This route uses SQLite and avoids the optional SQLAlchemy compiled C extension.
 
-> **Important Academic & Clinical Notice:**  
-> DermAI is an educational research prototype developed strictly for academic investigation and preliminary screening assistance. It is **not** a certified medical device and **does not provide a confirmed clinical diagnosis**. It must **never** replace an in-person examination by a certified dermatologist or healthcare professional.
+**Windows:** double-click `run.bat`
+**Linux / macOS:** `./run.sh`
 
----
+Or do it by hand:
 
-## 2. Key Features
-
-- **Multi-Class Lesion Classification:** Deep transfer learning baseline utilizing MobileNetV3-Large (and optional EfficientNet-B0) across the 7 HAM10000 diagnostic categories.
-- **Top-3 Class Probability Distribution:** Transparent softmax probability breakdowns for differential decision support.
-- **Explainable AI (Grad-CAM):** Visual activation heatmaps highlighting the spatial feature regions influencing the model's classification.
-- **Automated Image Quality Assessment:** Pre-inference heuristic checks for image resolution, blur (Laplacian variance), under/over-exposure, and file corruption.
-- **Leakage-Safe Dataset Splitting:** Lesion-aware grouping preventing data leakage between training (70%), validation (15%), and test (15%) splits.
-- **Persistent Local History:** Local SQLite database maintaining previous analysis records, inference durations, and quality metrics without storing private patient identifiers.
-- **Modern Clinical Web UI:** Responsive React + TypeScript + Vite + Tailwind CSS dashboard with desktop drag-and-drop and mobile camera support.
-- **Comprehensive API & Verification:** RESTful FastAPI backend with automated pytest test suites and OpenAPI interactive documentation.
-
----
-
-## 3. System Architecture
-
-```mermaid
-flowchart TD
-    User([User Mobile / Desktop]) -->|Upload Image| WebUI[React 18 + Vite + Tailwind CSS]
-    WebUI -->|POST /api/analyze| FastAPIServer[FastAPI REST Backend]
-    
-    subgraph Backend Pipeline
-        FastAPIServer --> Val[Format & Dimension Validation]
-        Val --> Quality[Quality Assessment: Blur, Brightness, Res]
-        Quality --> Preproc[Deterministic RGB Preprocessing & Normalization]
-        Preproc --> ModelEngine[MobileNetV3 PyTorch Inference Engine]
-        ModelEngine --> GradCAM[Grad-CAM Heatmap Generator]
-        ModelEngine --> Softmax[Top-3 Softmax Distribution]
-    end
-    
-    ModelEngine --> DB[(SQLite Local History DB)]
-    GradCAM --> FastAPIServer
-    Softmax --> FastAPIServer
-    FastAPIServer -->|JSON + GradCAM Base64| WebUI
-```
-
----
-
-## 4. Technology Stack
-
-- **Deep Learning & Computer Vision:** PyTorch, torchvision (MobileNetV3-Large, EfficientNet-B0), Pillow, OpenCV (`opencv-python-headless`), scikit-image, NumPy.
-- **Data Science & Evaluation:** pandas, scikit-learn, SciPy, Matplotlib, Seaborn.
-- **Backend Service:** FastAPI, Uvicorn, Pydantic v2, SQLAlchemy (SQLite), python-multipart, aiofiles.
-- **Frontend Dashboard:** React 18, TypeScript, Vite, Tailwind CSS, Lucide React icons, Recharts.
-- **Testing & Quality Assurance:** pytest, pytest-asyncio, HTTPX, ESLint, TypeScript compiler (`tsc`).
-- **Containerization (Optional):** Docker, Docker Compose.
-
----
-
-## 5. Prerequisites
-
-Before running the application, ensure your environment has:
-- **Operating System:** Windows 10/11, macOS, or Linux.
-- **Python:** Python 3.11 (recommended) or 3.10+.
-- **Node.js & npm:** Node.js v18.x or v20.x, npm v9+.
-- **Git:** Git version control.
-- **Compute:** CPU inference supported by default. CUDA 11.8/12.1+ supported automatically if a compatible NVIDIA GPU is available.
-- **Disk Space:** At least 6 GB of free disk space for raw dataset images and checkpoints.
-
----
-
-## 6. Installation Instructions
-
-### Windows (PowerShell)
-
-1. **Clone the repository:**
-   ```powershell
-   git clone <repository-url>
-   cd DermAI
-   ```
-
-2. **Create and activate a Python virtual environment:**
-   ```powershell
-   py -3.11 -m venv venv
-   .\venv\Scripts\Activate.ps1
-   ```
-
-3. **Install Python dependencies:**
-   ```powershell
-   python -m pip install --upgrade pip
-   pip install -r requirements.txt
-   ```
-
-4. **Install Frontend dependencies:**
-   ```powershell
-   cd frontend
-   npm install
-   cd ..
-   ```
-
-5. **Create environment configuration file:**
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-
----
-
-### macOS / Linux (Bash)
-
-1. **Clone the repository:**
-   ```bash
-   git clone <repository-url>
-   cd DermAI
-   ```
-
-2. **Create and activate a Python virtual environment:**
-   ```bash
-   python3.11 -m venv venv
-   source venv/bin/activate
-   ```
-
-3. **Install Python dependencies:**
-   ```bash
-   python -m pip install --upgrade pip
-   pip install -r requirements.txt
-   ```
-
-4. **Install Frontend dependencies:**
-   ```bash
-   cd frontend
-   npm install
-   cd ..
-   ```
-
-5. **Create environment configuration file:**
-   ```bash
-   cp .env.example .env
-   ```
-
----
-
-## 7. Dataset Sources and Preparation
-
-DermAI utilizes the **HAM10000 ("Human Against Machine with 10000 training images")** dataset.
-
-### Diagnostic Categories
-The 7 diagnostic classes represented in HAM10000:
-1. `akiec` - Actinic keratoses and intraepithelial carcinoma / Bowen's disease (Precancerous)
-2. `bcc` - Basal cell carcinoma (Malignant)
-3. `bkl` - Benign keratosis-like lesions (solar lentigines / seborrheic keratoses)
-4. `df` - Dermatofibroma (Benign)
-5. `mel` - Melanoma (Malignant)
-6. `nv` - Melanocytic nevi (Common moles - Benign)
-7. `vasc` - Vascular lesions (angiomas, pyogenic granulomas - Benign)
-
-### Official Dataset Sources
-- **ISIC Challenge Archive:** [https://challenge.isic-archive.com/data/](https://challenge.isic-archive.com/data/)
-- **ISIC Archive HAM10000:** [https://www.isic-archive.com/](https://www.isic-archive.com/)
-- **Zenodo Record:** [https://zenodo.org/records/17702692](https://zenodo.org/records/17702692)
-- **Harvard Dataverse:** [https://doi.org/10.7910/DVN/DBW86T](https://doi.org/10.7910/DVN/DBW86T)
-
----
-
-### Dataset Setup (Manual Download)
-
-1. Download the HAM10000 image archives:
-   - `HAM10000_images_part_1.zip`
-   - `HAM10000_images_part_2.zip`
-2. Download the metadata CSV:
-   - `HAM10000_metadata.csv`
-3. Extract all images into:
-   ```
-   data/raw/images/
-   ```
-4. Place the metadata file into:
-   ```
-   data/raw/metadata/HAM10000_metadata.csv
-   ```
-5. Run the validation script to verify dataset integrity:
-   ```bash
-   python scripts/validate_dataset.py
-   ```
-
----
-
-## 8. Expected Directory Layout
-
-```
-DermAI/
-│
-├── .env.example               # Template environment configuration
-├── .gitignore                  # Git exclusions for models, datasets, caches
-├── Dockerfile                  # Container definition for backend
-├── docker-compose.yml          # Multi-container orchestration
-├── README.md                   # Complete system documentation
-├── requirements.txt            # Root dependencies (ML + Backend)
-│
-├── data/
-│   ├── raw/
-│   │   ├── images/            # Raw HAM10000 .jpg images (ISIC_*.jpg)
-│   │   └── metadata/          # HAM10000_metadata.csv
-│   ├── processed/             # Preprocessed cache if required
-│   └── splits/                # Leakage-safe train/val/test CSV splits
-│
-├── models/
-│   └── checkpoints/           # Trained PyTorch .pth model weights
-│
-├── reports/
-│   ├── figures/               # Confusion matrix, loss curves, PR curves
-│   └── metrics/               # Evaluation metrics JSON, dataset summary
-│
-├── ml/
-│   ├── data/                  # Dataset loader and splitting modules
-│   ├── preprocessing/         # Deterministic transforms and augmentations
-│   ├── quality/               # Heuristic image quality assessment
-│   ├── training/              # Training loop, early stopping, loss functions
-│   ├── evaluation/            # Confusion matrix, classification report, ROC
-│   ├── inference/             # Reusable PyTorch inference service
-│   └── explainability/        # PyTorch Grad-CAM implementation
-│
-├── backend/
-│   ├── requirements.txt       # Production backend requirements
-│   ├── app/
-│   │   ├── main.py            # FastAPI entry point & CORS
-│   │   ├── config.py          # App settings via Pydantic
-│   │   ├── api/routes.py      # REST endpoints (/analyze, /history, /status)
-│   │   ├── schemas/           # Pydantic request/response schemas
-│   │   ├── services/          # Business logic and inference bridge
-│   │   ├── database/          # SQLite models, engine, and repository
-│   │   └── utils/             # Upload validation & temporary file handling
-│   └── tests/                 # Automated pytest test suites
-│
-└── frontend/
-    ├── package.json           # React dependencies and build scripts
-    ├── vite.config.ts         # Vite bundler configuration
-    ├── index.html             # Single-page application entry HTML
-    └── src/
-        ├── App.tsx            # Main application layout and routing
-        ├── components/        # Reusable UI components (Card, Alert, Modal)
-        ├── pages/             # Dashboard, Analyze, Results, History, About
-        └── services/          # Axios / Fetch API client
-```
-
----
-
-## 9. Model Training and Evaluation Commands
-
-### 1. Validate Dataset
-Verifies that metadata IDs match actual files on disk without missing or unreadable records:
 ```bash
-python scripts/validate_dataset.py
-```
-
-### 2. Generate Leakage-Safe Splits
-Groups lesions by `lesion_id` to guarantee zero patient overlap between splits:
-```bash
-python scripts/prepare_dataset.py --train-ratio 0.70 --val-ratio 0.15 --test-ratio 0.15
-```
-
-### 3. Train MobileNetV3 Baseline
-```bash
-python -m ml.training.train --arch mobilenet_v3_large --epochs 25 --batch-size 32 --lr 0.0003
-```
-
-### 4. Evaluate Held-Out Test Set
-Generates accuracy, balanced accuracy, per-class F1, confusion matrix, and ROC-AUC:
-```bash
-python -m ml.evaluation.evaluate --checkpoint models/checkpoints/mobilenet_v3_best.pth
-```
-
----
-
-## 10. Running the Application
-
-### Start the Backend Server (Terminal 1)
-```bash
-uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload
-```
-- Interactive Swagger API Documentation: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
-- Alternative Redoc Documentation: [http://127.0.0.1:8000/redoc](http://127.0.0.1:8000/redoc)
-
-### Start the Frontend Web UI (Terminal 2)
-```bash
-cd frontend
-npm run dev
-```
-- Open your browser at: [http://localhost:5173](http://localhost:5173)
-
----
-
-## 11. API Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/api/health` | Service health status check |
-| `GET` | `/api/model/status` | Loaded model architecture, weights status, and version |
-| `GET` | `/api/classes` | Dataset diagnostic class labels and human descriptions |
-| `POST` | `/api/analyze` | Accepts multipart/form-data image; returns prediction + Grad-CAM |
-| `GET` | `/api/history` | Returns paginated list of previous analyses |
-| `GET` | `/api/history/{id}` | Retrieves detailed analysis record by UUID |
-| `DELETE` | `/api/history/{id}` | Deletes an analysis record from local history |
-| `GET` | `/api/reports/evaluation` | Returns verified model evaluation metrics on held-out test data |
-| `GET` | `/api/reports/confusion-matrix`| Returns confusion matrix matrix and class mappings |
-
----
-
-## 12. Automated Testing
-
-Run the comprehensive automated test suite with pytest:
-```bash
-pytest backend/tests/ -v
-```
-
-Execute frontend type-checking and production build validation:
-```bash
-cd frontend
-npm run build
-```
-
----
-
-## 13. Docker Deployment (Optional)
-
-Run the entire application stack in isolated containers:
-```bash
-docker compose up --build
-```
-Access the application at `http://localhost:3000` with the backend routed at `http://localhost:8000`.
-
----
-
-## 14. Known Limitations & Research Boundaries
-
-1. **Dermoscopic vs. Mobile Clinical Photography:** The model is trained on dermoscopic imagery (captured using specialized dermatoscopes with polarized light and immersion fluids). Performance on ordinary smartphone camera images will differ due to variations in focal distance, ambient lighting, skin glare, and perspective distortion.
-2. **Class Imbalance:** HAM10000 has significant representation skew (over 65% of samples are melanocytic nevi, `nv`). Macro F1 and balanced accuracy are the primary optimization metrics; raw accuracy can be misleading.
-3. **Ethnic and Skin-Tone Representation:** Like many publicly available dermatological datasets, HAM10000 exhibits demographic limitations, predominantly representing lighter skin phototypes (Fitzpatrick skin types I-III).
-
----
-
-## 15. Privacy & Data Handling
-
-- No patient-identifiable data (PII) is captured or retained.
-- Uploaded images for prediction are processed in-memory or in safe temporary buffers and discarded immediately unless transiently required for Grad-CAM display.
-- Prediction history records only numerical class indices, quality scores, and timestamps in a local SQLite file.
-
----
-
-## 16. Dataset Attribution
-
-The HAM10000 dataset is made available under the **Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)** license.
-- *Tschandl, P., Rosendahl, C. & Kittler, H.* The HAM10000 dataset, a large collection of multi-source dermatoscopic images of common pigmented skin lesions. *Sci. Data* 5, 180161 (2018). [https://doi.org/10.1038/sdata.2018.161](https://doi.org/10.1038/sdata.2018.161)
-
----
-
-## 17. Medical Disclaimer
-
-> **DermAI is an educational research prototype for skin-lesion image classification. Its predictions are based on dataset classes and statistical correlations; they may be inaccurate or unrepresentative. DermAI is NOT a diagnostic tool and must NEVER replace assessment, biopsy, or staging by a certified physician or dermatologist. Always seek immediate professional medical attention for suspicious, changing, bleeding, or concerning skin lesions.**
-#   D e r m A I  
- 
-=======
-## Milestone 1 (Weeks 1 & 2) — Project Initialization, Dataset & Core Setup
-
-> **Clinical Decision-Support Disclaimer:** DermAI is designed strictly as an AI-assisted dermatological screening, research, and clinical decision-support system. It is **not** an autonomous medical diagnostic system.
-
----
-
-### Milestone 1 Completed Deliverables
-1. **Project Objectives & End-to-End Workflow (`docs/PROJECT_SPEC.md`)**: Complete definition of screening workflow (`Mobile Camera -> Image Capture -> Quality Check -> User Confirmation -> Upload -> Preprocessing -> AI Ready`).
-2. **Target Skin Conditions & Public/De-Identified Datasets (`ml_pipeline/dataset_config.py`)**:
-   - **HAM10000** (10,015 dermoscopic images across 7 classes: `nv`, `mel`, `bkl`, `bcc`, `akiec`, `vasc`, `df`)
-   - **PAD-UFES-20** (2,298 smartphone-captured clinical images across 6 classes: `BCC`, `SCC`, `ACK`, `SEK`, `MEL`, `NEV`)
-3. **Exploratory Data Analysis & Class Distribution (`ml_pipeline/eda_analysis.py`)**: Computes class frequencies, imbalance ratios, inverse-frequency class weights for Focal/Weighted Cross-Entropy Loss, anatomical site breakdown, and patient age/sex distributions.
-4. **System Architecture & PostgreSQL Database Schema (`backend/schema.sql`, `backend/app/models.py`)**:
-   - 5-Layer Microservices Architecture (Client Layer, API Gateway/Auth Layer, Application Services Layer, Data Layer, Infrastructure Layer).
-   - Relational schema for `users`, `patients` (de-identified), `cases`, `case_images`, `preprocessing_logs`, and `audit_logs`.
-5. **Authentication & Role-Based Access Control (`backend/app/auth.py`)**:
-   - JWT Bearer authentication, OAuth2 password flow, BCrypt password hashing, session management, and RBAC across all 5 required roles:
-     - `Patient / General User`
-     - `Dermatologist / Clinician`
-     - `Medical Researcher`
-     - `Data Scientist / ML Engineer`
-     - `Administrator`
-6. **Patient & Case Management (`backend/app/routers/cases.py`)**:
-   - Create de-identified patient records and skin-lesion cases, attach clinical notes, track body location, image source, model version, and analysis status.
-7. **Mobile Image Capture, Validation & Quality Check (`backend/app/services/preprocessing.py`)**:
-   - Validates format (`JPEG/PNG/WEBP`), resolution (`>=224x224`), file size, blur level (Laplacian variance), brightness, contrast, exposure, and lesion visibility (`Good Quality`, `Acceptable Quality`, `Poor Quality`).
-8. **Initial Image Preprocessing Engine (`backend/app/services/preprocessing.py` & `ml_pipeline/preprocessing_pipeline.py`)**:
-   - **Step 1:** ROI Cropping & Orientation Correction
-   - **Step 2:** Standardized Resizing (`224x224`)
-   - **Step 3:** Hair & Artifact Removal (Morphological Black-Hat DullRazor algorithm + Telea Inpainting)
-   - **Step 4:** Contrast Enhancement (LAB-space CLAHE)
-   - **Step 5:** Color Normalization (Shades-of-Gray / Gray-World illumination constancy)
-   - **Step 6:** Pixel Normalization (`[0, 1]` scaling & ImageNet `mean=[0.485, 0.456, 0.406]`, `std=[0.229, 0.224, 0.225]`)
-
----
-
-### Quick Start (Local Development)
-
-#### Option A: Run with Docker Compose (Recommended for Hosting)
-```bash
-docker compose up --build
-```
-- **Frontend Web App:** `http://localhost:5173`
-- **FastAPI Backend & Swagger UI:** `http://localhost:8000/docs`
-- **PostgreSQL Database:** `localhost:5432`
-
-#### Option B: Run Manually (Python + Node.js)
-
-1. **Start the FastAPI Backend (defaults to local SQLite if `DATABASE_URL` is unset):**
-```bash
-cd backend
+python -m venv .venv
+.venv\Scripts\activate            # Windows   (Linux/macOS: source .venv/bin/activate)
 pip install -r requirements.txt
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+copy .env.example .env            # Linux/macOS: cp .env.example .env
+uvicorn app.main:app --reload
 ```
 
-2. **Run Exploratory Data Analysis & Preprocessing CLI:**
+Open **http://localhost:8000**. API docs are at **http://localhost:8000/api/docs**.
+
+Sign in as the administrator created on first start:
+`admin@dermai.local` / `Admin@12345`. **Change it** in `.env` (`ADMIN_EMAIL`, `ADMIN_PASSWORD`) before the first run, or later from the account menu.
+
+The app works immediately with the built-in rule engine **v0.1**. For real deep-learning predictions, train a model (section 3).
+
+### With Docker (PostgreSQL)
 ```bash
-cd ml_pipeline
-python3 eda_analysis.py --dataset ham10000 --output eda_report.json
-python3 preprocessing_pipeline.py --input ../sample_data/images/sample_02_melanoma_hair_artifact.png --output ../sample_data/processed_sample.png
+cp .env.example .env
+docker compose up --build
+```
+The database data, uploads (`storage/`) and models (`models/`) are kept across restarts.
+
+---
+
+## 2. Architecture
+
+```
+Phone / browser ──► Web UI (app/static/index.html, served by FastAPI)
+                      │  capture/upload → crop/rotate on device
+                      ▼
+              FastAPI  /api/*   (JWT + OAuth2 password flow, role-based access, audit log)
+   ┌──────────────────┼───────────────────────────────────────────────┐
+   │ Quality check    │ Preprocessing      │ Segmentation             │
+   │ blur, exposure,  │ gray-world colour, │ Otsu + morphology        │
+   │ contrast, res.,  │ hair removal       │ (or U-Net if trained)    │
+   │ lesion visibility│ (black-hat+inpaint)│ → mask → ROI             │
+   ├──────────────────┴────────────────────┴──────────────────────────┤
+   │ Classifier: ResNet / DenseNet / EfficientNet / MobileNet /       │
+   │ ConvNeXt / ViT / Swin / Ensemble (PyTorch, transfer learning)    │
+   │ → top-N probabilities → dataset-based risk group                 │
+   │ Explainability: Grad-CAM / Grad-CAM++ (CNNs), occlusion (ViT)    │
+   └──────────────────────────────────────────────────────────────────┘
+          │                         │                        │
+   SQLite / PostgreSQL       storage/cases/<id>/*.jpg   models/registry.json
+   users, cases, notes,      original, preprocessed,    versions, metrics,
+   notifications, audit      mask, attention, ROI       active model
 ```
 
-3. **Start the React + Tailwind Frontend:**
+| Folder | Contents |
+|---|---|
+| `app/main.py` | FastAPI app, startup (creates tables and the admin account), health check |
+| `app/routers/` | `auth`, `cases`, `reports`, `insights` (dashboard, notifications, evaluation, models), `admin` |
+| `app/ml/` | `quality`, `preprocess`, `segmentation`, `features`, `classifier`, `explain`, `metrics`, `registry`, `archs`, `unet`, `pipeline` |
+| `app/static/index.html` | Frontend (no build step) |
+| `ml/` | Dataset download, EDA, training, evaluation, ensemble, U-Net training |
+| `notebooks/` | Google Colab training notebook |
+| `tests/` | pytest: pipeline, metrics, reports, end-to-end API |
+
+---
+
+## 3. Dataset and training
+
+**Dataset:** HAM10000 (Tschandl, Rosendahl & Kittler, *Scientific Data* 2018). It has 10,015 dermatoscopic images in 7 classes: MEL, NV, BCC, AKIEC, BKL, DF, VASC. The licence is CC BY-NC 4.0 (non-commercial, so it is fine for academic projects).
+
 ```bash
-cd frontend
-npm install
-npm run dev
+# 1) download (needs ~/.kaggle/kaggle.json) - or put the zip in data/raw/ and add --skip-download
+python -m ml.download_ham10000
+
+# 2) exploratory analysis -> data/ham10000/eda/
+python -m ml.eda
+
+# 3) train (GPU strongly recommended: use notebooks/DermAI_train_colab.ipynb on a free Colab T4)
+python -m ml.train --arch efficientnet_b0 --version v1.1 --epochs 20
+python -m ml.train --arch resnet50        --version v1.0
+python -m ml.train --arch densenet121     --version v2.0
+python -m ml.train --arch vit_b_16        --version v2.1 --lr 1e-4 --batch 24
+python -m ml.make_ensemble --members v1.1 v2.0 v2.1 --version v3.0
+
+# 4) compare
+python -m ml.evaluate --compare           # -> models/comparison.csv
 ```
->>>>>>> origin/sivaranjani-M
+
+Training choices:
+- **Lesion-level split.** HAM10000 has several images of the same lesion. Splits are grouped by `lesion_id` (70/15/15, stratified, seed 42), so the same lesion never appears in both train and test. Without this the test score is inflated.
+- **Shared preprocessing.** Training uses the same `standardize()` (colour constancy, hair removal, CLAHE) as the API. It runs once and is cached in `data/ham10000/std_<size>/`.
+- **Class imbalance.** NV is about 67% of the images. Training uses focal loss with class weights by default; you can use `--loss weighted`, `--loss ce` or `--sampler` instead.
+- **Training setup:** augmentation (random crop, flips, rotation, colour jitter, random erasing), a frozen-backbone warm-up, AdamW with warm-up then cosine LR, mixed precision, early stopping on validation balanced accuracy, and horizontal-flip test-time augmentation.
+- **Outputs:** each run writes `models/<version>/model.pt`, `metrics.json` (all metrics), `predictions.csv`, `history.json` and `confusion_matrix.png`, then adds the model to `models/registry.json`.
+- **Metrics:** accuracy, balanced accuracy, macro precision, recall (sensitivity), specificity and F1, MCC, one-vs-rest AUC-ROC, per-class TP/FP/FN/TN and the confusion matrix.
+
+After training on Colab, download `models.zip` and unzip it into `models/`. In the app, go to **Models → Rescan registry → Deploy**. The deployed model is used for every new analysis, and older versions stay available for rollback.
+
+**Optional U-Net segmentation:** run `python -m ml.train_segmentation --images ... --masks ...` on ISIC 2018 Task 1. This saves `models/unet/unet.pt`, which the API then uses automatically, and reports Dice, IoU, pixel accuracy, sensitivity and specificity.
+
+`--mlflow` logs runs to MLflow (`pip install mlflow`, then `mlflow ui`).
+
+---
+
+## 4. Roles
+
+| Role | Can do |
+|---|---|
+| Patient / general user | Analyse their own images, see their own history, reports and dashboard |
+| Dermatologist / clinician | See all cases, add clinical notes, confirm the diagnosis (ground truth), compare cases, see the review queue |
+| Medical researcher | See de-identified cases (no patient reference, history or notes), dashboards, evaluation |
+| Data scientist / ML engineer | Evaluation, model registry, deploy and roll back, choose the model per analysis |
+| Administrator | Everything, plus user management, role changes and the audit log |
+
+Self-registration creates a Patient account. The admin assigns other roles under **Admin**. A role change or **Sign out everywhere** revokes existing tokens.
+
+---
+
+## 5. API overview (full interactive docs at `/api/docs`)
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/auth/register`, `/api/auth/login`, `/api/auth/token` | Create account, sign in, get a JWT (OAuth2 password flow) |
+| GET/PUT | `/api/auth/me`, POST `/api/auth/password`, `/api/auth/logout` | Profile, change password, sign out |
+| POST | `/api/cases` (multipart) | Upload an image with case details; runs the quality check |
+| POST | `/api/cases/{id}/analyze` | Run the AI analysis (`override_quality` for Poor images) |
+| GET | `/api/cases`, `/api/cases/{id}`, `/api/cases/{id}/image/{orig,pre,mask,cam,roi}` | History (filter by search, risk or date) and images |
+| GET | `/api/cases/{a}/compare/{b}` | Follow-up comparison |
+| POST/PUT | `/api/cases/{id}/notes`, `/api/cases/{id}/confirm` | Clinical notes, confirmed diagnosis |
+| GET | `/api/reports/{id}/pdf\|json\|csv`, `/api/reports/cases.csv\|json` | Reports and exports |
+| GET | `/api/dashboard`, `/api/notifications` | Role-aware dashboard, alerts |
+| POST/GET | `/api/evaluate`, `/api/evaluate/confirmed` | Metrics from a CSV file, or from clinician-confirmed cases |
+| GET/POST | `/api/models`, `/api/models/{v}/activate`, `/api/models/reload` | Model registry, deploy, rollback |
+| GET/POST/PUT | `/api/admin/users`, `/api/admin/audit` | User management, audit log |
+| GET | `/api/health` | Database, PyTorch, device and active-model status |
+
+---
+
+## 6. Risk categories and alerts
+
+The risk level comes only from **dataset labels** (HAM10000 diagnostic groups). No clinical thresholds are invented:
+- MEL and BCC (malignant) → **High risk**. AKIEC (pre-malignant / in situ) → **Moderate**. NV, BKL, DF and VASC (benign) → **Low**.
+- **Requires clinical review** when confidence is below 50%, the top two classes are within 10 points, image quality is Poor, or no lesion was found. These are thresholds set by this project's research protocol (`app/ml/classes.py`).
+
+Notification levels are Informational, Low, Medium and High. Messages say "the AI suggests … clinical review recommended" and never "diagnosed".
+
+---
+
+## 7. Testing
+
+```bash
+pytest -q
+```
+The tests cover image validation, quality grading, preprocessing, segmentation, the full analysis pipeline, metrics, risk rules, PDF/CSV/JSON reports and an end-to-end API flow (register → upload → analyse → report → role change → confirm → evaluate). GitHub Actions (`.github/workflows/ci.yml`) runs the tests and builds the Docker image on every push.
+
+---
+
+## 8. Deploying to the cloud
+
+**AWS EC2 (simplest):** start an Ubuntu t3.medium instance and install Docker. Copy the project, including `models/`, and set a strong `SECRET_KEY` and `ADMIN_PASSWORD` in `.env`. Run `docker compose up -d --build`. Open port 8000, or put Nginx or Caddy in front for HTTPS.
+**Managed alternatives:** AWS RDS PostgreSQL or Azure Database for PostgreSQL (set `DATABASE_URL`). Run the container on AWS App Runner or ECS, or on Azure Container Apps. Mount persistent storage for `storage/` and `models/`.
+
+Production checklist: HTTPS only, a strong `SECRET_KEY`, `CORS_ORIGINS` set to your domain, `ALLOW_REGISTRATION=false` if accounts should be invite-only, regular database backups, and de-identified images only.
+
+---
+
+## 9. Limitations (state these in your report)
+
+- HAM10000 contains **dermoscopic** images. Accuracy on ordinary phone photos will be lower. For real mobile use, fine-tune on a mobile-image dataset such as PAD-UFES-20.
+- The dataset is skewed towards lighter skin types. Performance on darker skin is not established.
+- The rule engine v0.1 is a working fallback for demos, not a validated model.
+- Grad-CAM shows which regions influenced the model, not whether the prediction is correct.

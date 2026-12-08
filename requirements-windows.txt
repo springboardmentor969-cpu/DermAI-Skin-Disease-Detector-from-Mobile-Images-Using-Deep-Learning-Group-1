@@ -1,0 +1,24 @@
+# DermAI runtime (Python 3.10 - 3.12)
+fastapi>=0.110
+uvicorn>=0.29
+sqlalchemy>=2.0
+pydantic>=2.5
+python-multipart>=0.0.9
+PyJWT>=2.8
+bcrypt>=4.1
+python-dotenv>=1.0
+# psycopg2-binary omitted: SQLite is the Windows default; install only for PostgreSQL.
+numpy>=1.26
+opencv-python-headless>=4.9
+Pillow>=10.2
+scikit-learn>=1.4
+pandas>=2.1
+reportlab>=4.1
+matplotlib>=3.8
+# deep learning (CPU build is enough for the server; use the CUDA build for training)
+torch>=2.2
+torchvision>=0.17
+# tools
+kaggle>=1.6
+httpx>=0.27
+pytest>=8.0

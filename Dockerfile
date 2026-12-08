@@ -1,30 +1,14 @@
-# Multi-stage Dockerfile for DermAI Backend Service
 FROM python:3.11-slim
-
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    DEBIAN_FRONTEND=noninteractive
-
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app
-
-# Install system dependencies for OpenCV and image operations
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    libgl1 \
-    libglib2.0-0 \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
-
-# Install Python dependencies
-COPY backend/requirements.txt /app/backend/
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r /app/backend/requirements.txt
-
-# Copy source code and directories
-COPY backend/ /app/backend/
-COPY ml/ /app/ml/
-COPY models/ /app/models/
-
+COPY requirements.txt .
+# CPU PyTorch keeps the image small; inference does not need a GPU
+RUN pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu \
+ && pip install -r requirements.txt
+COPY app ./app
+COPY ml ./ml
+COPY tests ./tests
+RUN mkdir -p storage models data
 EXPOSE 8000
-
-CMD ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/health')"
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
