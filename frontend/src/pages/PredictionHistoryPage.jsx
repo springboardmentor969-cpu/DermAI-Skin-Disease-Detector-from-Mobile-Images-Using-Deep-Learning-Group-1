@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import {
   Clock,
   Calendar,
@@ -11,6 +12,8 @@ import {
   Activity,
   PlusCircle,
   RefreshCw,
+  Trash2,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { casesApi } from '../api/client';
@@ -193,6 +196,8 @@ export const PredictionHistoryPage = () => {
   const [error, setError] = useState('');
   const [page, setPage] = useState(() => cachedHistoryState.page || 1);
   const [hasMore, setHasMore] = useState(() => cachedHistoryState.hasMore ?? true);
+  const [caseToDelete, setCaseToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const observerTarget = React.useRef(null);
   const limit = 10;
@@ -287,6 +292,44 @@ export const PredictionHistoryPage = () => {
   const handleRefresh = () => {
     cachedHistoryState = { items: null, page: 1, hasMore: true };
     loadInitial();
+  };
+
+  const handleOpenDeleteConfirm = (e, entry) => {
+    e.stopPropagation();
+    setCaseToDelete(entry);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!caseToDelete || deleting) return;
+
+    const targetCaseId = caseToDelete.case_id;
+    const previousHistory = [...history];
+    const previousCached = cachedHistoryState.items ? [...cachedHistoryState.items] : null;
+
+    // Optimistically remove case card(s) from the list immediately
+    const filteredHistory = previousHistory.filter((item) => item.case_id !== targetCaseId);
+    setHistory(filteredHistory);
+    if (cachedHistoryState.items !== null) {
+      cachedHistoryState.items = filteredHistory;
+    }
+
+    setCaseToDelete(null);
+    setDeleting(true);
+
+    try {
+      await casesApi.deleteCase(targetCaseId);
+      toast.success('Case deleted.');
+    } catch (err) {
+      console.error('Failed to delete case:', err);
+      // Restore card on failure
+      setHistory(previousHistory);
+      if (previousCached !== null) {
+        cachedHistoryState.items = previousCached;
+      }
+      toast.error('Failed to delete case. Please try again.');
+    } finally {
+      setDeleting(false);
+    }
   };
 
 
@@ -428,7 +471,19 @@ export const PredictionHistoryPage = () => {
                 {/* Timeline node */}
                 <div className="absolute -left-[31px] sm:-left-[39px] top-6 w-3.5 h-3.5 rounded-full border-2 border-white bg-sky-600 shadow-xs ring-4 ring-slate-100 group-hover:scale-125 transition-transform" />
 
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                {/* Top-right Delete Case Icon Button */}
+                <button
+                  type="button"
+                  onClick={(e) => handleOpenDeleteConfirm(e, entry)}
+                  title={`Delete Case #${entry.case_id}`}
+                  aria-label={`Delete Case #${entry.case_id}`}
+                  data-testid={`delete-case-${entry.case_id}`}
+                  className="absolute top-3 right-3 p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer z-10"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pr-8 sm:pr-10">
                   {/* Left: Thumbnail & Details */}
                   <div className="flex items-start sm:items-center space-x-4 min-w-0">
                     {/* Thumbnail Image */}
@@ -526,6 +581,68 @@ export const PredictionHistoryPage = () => {
           <p className="text-xs font-medium text-slate-400">
             All screening history loaded ({history.length} cases)
           </p>
+        </div>
+      )}
+
+      {/* Delete Case Confirmation Dialog */}
+      {caseToDelete && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-case-title"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
+          onClick={() => !deleting && setCaseToDelete(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between">
+              <div className="flex items-center space-x-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 id="delete-case-title" className="text-base font-bold text-slate-900">
+                    Delete Case #{caseToDelete.case_id}?
+                  </h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCaseToDelete(null)}
+                disabled={deleting}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+                aria-label="Close confirmation"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Delete Case #{caseToDelete.case_id}? This will permanently remove the analysis and cannot be undone.
+            </p>
+
+            <div className="flex items-center justify-end space-x-3 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setCaseToDelete(null)}
+                disabled={deleting}
+                className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={deleting}
+                data-testid="confirm-delete-case-button"
+                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

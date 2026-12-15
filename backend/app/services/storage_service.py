@@ -73,6 +73,20 @@ class StorageService:
         response = self.s3_client.get_object(Bucket=target_bucket, Key=storage_key)
         return response["Body"].read()
 
+    def delete_file(self, storage_key: str, bucket_name: Optional[str] = None) -> bool:
+        """
+        Delete an object from MinIO by storage key.
+        Returns True on success, False if the key is empty or deletion fails.
+        """
+        if not storage_key:
+            return False
+        target_bucket = bucket_name or self.bucket_name
+        try:
+            self.s3_client.delete_object(Bucket=target_bucket, Key=storage_key)
+            return True
+        except Exception:
+            return False
+
     def get_presigned_url(
         self,
         storage_key: str,

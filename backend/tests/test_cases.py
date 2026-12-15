@@ -316,3 +316,85 @@ def test_get_image_content(client: TestClient):
     assert content_res.headers["content-type"] == "image/jpeg"
     assert len(content_res.content) > 0
 
+
+def test_patient_delete_case_and_minio_cleanup(client: TestClient, db_session, monkeypatch):
+    """
+    Verifies patient-only case deletion:
+    - 204 No Content on own case, removes Case + Image + Prediction + Notification rows
+    - Deletes original image & Grad-CAM overlay/heatmap objects via MinIO storage_service
+    - 403 when deleting another patient's case or when requested by a clinician
+    - 404 when case does not exist
+    """
+    from app.models.case import Case
+    from app.models.image import Image
+    from app.models.prediction import Prediction
+    from app.models.notification import Notification, NotificationType
+    from app.services.storage_service import storage_service
+
+    owner_token = get_auth_token(client, "del_owner@example.com", "patient")
+    other_token = get_auth_token(client, "del_other@example.com", "patient")
+    clinician_token = get_auth_token(client, "del_doc@example.com", "clinician")
+
+    # Create case and upload image as owner
+    case_res = client.post(
+        "/cases",
+        json={"body_location": "Left Arm", "patient_age": 35},
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert case_res.status_code == 201
+    case_id = case_res.json()["id"]
+
+    img_bytes = create_test_image(width=300, height=300, img_format="JPEG")
+    up_res = client.post(
+        f"/cases/{case_id}/images",
+        files={"file": ("lesion.jpg", img_bytes, "image/jpeg")},
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert up_res.status_code == 201
+    image_data = up_res.json()
+    image_id = image_data["id"]
+    storage_key = image_data["storage_key"]
+
+    # Attach prediction & notification records
+    pred = Prediction(
+        image_id=image_id,
+        model_version="resnet50_test",
+        predicted_class="nv",
+        confidence=0.82,
+        risk_level="LOW",
+    )
+    db_session.add(pred)
+    db_session.commit()
+
+    deleted_keys = []
+    monkeypatch.setattr(storage_service, "delete_file", lambda k: deleted_keys.append(k) or True)
+
+    # 1. Another patient gets 403
+    res_other = client.delete(f"/api/cases/{case_id}", headers={"Authorization": f"Bearer {other_token}"})
+    assert res_other.status_code == 403
+
+    # 2. Clinician gets 403 (patient role only)
+    res_doc = client.delete(f"/api/cases/{case_id}", headers={"Authorization": f"Bearer {clinician_token}"})
+    assert res_doc.status_code == 403
+
+    # 3. Non-existent case gets 404
+    res_404 = client.delete("/api/cases/999999", headers={"Authorization": f"Bearer {owner_token}"})
+    assert res_404.status_code == 404
+
+    # 4. Owner deletes case -> 204 No Content
+    res_del = client.delete(f"/api/cases/{case_id}", headers={"Authorization": f"Bearer {owner_token}"})
+    assert res_del.status_code == 204
+
+    # Verify DB cleanup
+    assert db_session.query(Case).filter(Case.id == case_id).first() is None
+    assert db_session.query(Image).filter(Image.id == image_id).first() is None
+    assert db_session.query(Prediction).filter(Prediction.image_id == image_id).first() is None
+    assert db_session.query(Notification).filter(Notification.case_id == case_id).first() is None
+
+    # Verify MinIO cleanup for original image + Grad-CAM overlays/heatmap
+    assert storage_key in deleted_keys
+    assert f"gradcam/overlay/{image_id}.png" in deleted_keys
+    assert f"gradcam/{image_id}.png" in deleted_keys
+    assert f"gradcam/heatmap/{image_id}.png" in deleted_keys
+
+

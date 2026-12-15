@@ -15,8 +15,86 @@ from app.dependencies import get_current_user
 from app.models.case import Case
 from app.models.patient import Patient
 from app.models.image import Image
+from app.models.clinical_review import ClinicalReview
+from app.models.notification import Notification
 from app.models.user import User, UserRole
-from app.schemas.case import CaseCreate, CaseResponse, ImageResponse
+from app.schemas.case import CaseCreate, CaseResponse, ImageResponse, PatientResponse
+
+CLASS_DISPLAY_NAMES = {
+    "mel": "Melanoma",
+    "nv": "Melanocytic Nevus",
+    "bkl": "Benign Keratosis",
+    "bcc": "Basal Cell Carcinoma",
+    "akiec": "Actinic Keratosis",
+    "vasc": "Vascular Lesion",
+    "df": "Dermatofibroma",
+}
+
+
+def serialize_case_response(case: Case, db: Session) -> CaseResponse:
+    """Builds CaseResponse including clinician review metadata (with fallback to ClinicalReview)."""
+    clinician_note = case.clinician_note
+    clinician_confirmation = case.clinician_confirmation
+    clinician_confirmed_class = case.clinician_confirmed_class
+    clinician_id = case.clinician_id
+    reviewed_at = case.reviewed_at
+    clinician_name = None
+    clinician_role = None
+
+    if case.clinician:
+        clinician_name = case.clinician.full_name or case.clinician.email
+        clinician_role = (
+            case.clinician.role.value if hasattr(case.clinician.role, "value") else str(case.clinician.role)
+        )
+
+    # Fallback to latest ClinicalReview linked to any image in this case if not stored on Case row yet
+    if clinician_confirmation is None and reviewed_at is None:
+        latest_review = (
+            db.query(ClinicalReview)
+            .join(Image, ClinicalReview.image_id == Image.id)
+            .filter(Image.case_id == case.id)
+            .order_by(ClinicalReview.created_at.desc(), ClinicalReview.id.desc())
+            .first()
+        )
+        if latest_review:
+            clinician_note = latest_review.notes
+            clinician_confirmation = "overridden" if latest_review.overridden else "confirmed"
+            clinician_confirmed_class = latest_review.confirmed_class
+            clinician_id = latest_review.clinician_id
+            reviewed_at = latest_review.created_at
+            if latest_review.clinician:
+                clinician_name = latest_review.clinician.full_name or latest_review.clinician.email
+                clinician_role = (
+                    latest_review.clinician.role.value
+                    if hasattr(latest_review.clinician.role, "value")
+                    else str(latest_review.clinician.role)
+                )
+
+    confirmed_class_name = (
+        CLASS_DISPLAY_NAMES.get(clinician_confirmed_class.lower(), clinician_confirmed_class)
+        if clinician_confirmed_class
+        else None
+    )
+
+    return CaseResponse(
+        id=case.id,
+        patient_id=case.patient_id,
+        created_by=case.created_by,
+        body_location=case.body_location,
+        status=case.status,
+        created_at=case.created_at,
+        patient=PatientResponse.model_validate(case.patient) if case.patient else None,
+        images=[ImageResponse.model_validate(img) for img in (case.images or [])],
+        clinician_note=clinician_note,
+        clinician_confirmation=clinician_confirmation,
+        clinician_confirmed_class=clinician_confirmed_class,
+        clinician_confirmed_class_name=confirmed_class_name,
+        clinician_id=clinician_id,
+        clinician_name=clinician_name,
+        clinician_role=clinician_role,
+        reviewed_at=reviewed_at,
+        gradcam_url=case.gradcam_url,
+    )
 from app.services.auth_service import record_audit_log
 from app.services.storage_service import storage_service
 from ml.preprocessing.quality import assess_image_quality
@@ -83,6 +161,13 @@ def create_case(
         },
     )
 
+    if (
+        str(new_case.status or "").lower() in ("flagged", "high_risk")
+        and current_user.role == UserRole.PATIENT
+    ):
+        from app.services.notification_service import notify_high_risk_clinicians
+        notify_high_risk_clinicians(db, new_case.id)
+
     return new_case
 
 
@@ -111,7 +196,7 @@ def list_cases(
         # Clinicians and staff view all cases
         cases = db.query(Case).order_by(Case.created_at.desc()).all()
 
-    return cases
+    return [serialize_case_response(c, db) for c in cases]
 
 
 @router.get(
@@ -139,7 +224,184 @@ def get_case(
             detail="Access forbidden: You do not have permission to view this case.",
         )
 
-    return case
+    # Lazy Grad-CAM backfill for existing cases without gradcam_url
+    if not case.gradcam_url and case.images:
+        try:
+            from app.services.gradcam_service import ensure_case_gradcam
+            ensure_case_gradcam(case, db, force_regenerate=False)
+        except Exception:
+            pass
+
+    return serialize_case_response(case, db)
+
+
+@router.get(
+    "/{case_id}/gradcam",
+    summary="Stream case Grad-CAM activation overlay PNG",
+    description=(
+        "Streams the Grad-CAM activation overlay (or ?type=heatmap) from MinIO or local /tmp fallback. "
+        "Lazily generates Grad-CAM on-the-fly if not yet generated."
+    ),
+)
+def get_case_gradcam(
+    case_id: int,
+    type: str = "overlay",
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    case = db.query(Case).filter(Case.id == case_id).first()
+    if not case:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Case not found",
+        )
+
+    if current_user.role == UserRole.PATIENT and case.created_by != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access forbidden: You do not have permission to access this case's Grad-CAM.",
+        )
+
+    images = list(case.images or [])
+    if not images:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No images uploaded for this case.",
+        )
+
+    primary_image = images[-1]
+    from app.services.gradcam_service import load_gradcam_bytes, ensure_case_gradcam
+
+    png_bytes = load_gradcam_bytes(primary_image.id, img_type=type, case_id=case.id)
+    if not png_bytes:
+        ensure_case_gradcam(case, db, force_regenerate=True)
+        png_bytes = load_gradcam_bytes(primary_image.id, img_type=type, case_id=case.id)
+
+    if not png_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Grad-CAM visualization unavailable for case #{case_id}.",
+        )
+
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.post(
+    "/{case_id}/regenerate-gradcam",
+    status_code=status.HTTP_200_OK,
+    summary="Regenerate Grad-CAM visualization for a case",
+    description="Forces fresh Grad-CAM generation for the case's primary image and updates gradcam_url.",
+)
+def regenerate_case_gradcam(
+    case_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    case = db.query(Case).filter(Case.id == case_id).first()
+    if not case:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Case not found",
+        )
+
+    if current_user.role == UserRole.PATIENT and case.created_by != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access forbidden: You do not have permission to regenerate Grad-CAM for this case.",
+        )
+
+    if not case.images:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot generate Grad-CAM: case has no uploaded images.",
+        )
+
+    from app.services.gradcam_service import ensure_case_gradcam
+    url = ensure_case_gradcam(case, db, force_regenerate=True)
+    if not url:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to regenerate Grad-CAM visualization.",
+        )
+
+    return {
+        "case_id": case.id,
+        "gradcam_url": url,
+        "status": "ok",
+    }
+
+
+@router.delete(
+    "/{case_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a patient's screening case",
+    description=(
+        "Allows a patient to permanently delete their own case, along with its "
+        "predictions, review notifications, and associated MinIO image & Grad-CAM objects."
+    ),
+)
+def delete_case(
+    case_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    # Only patients can use this self-service deletion endpoint
+    if current_user.role != UserRole.PATIENT:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access forbidden: Only patients can delete their own cases.",
+        )
+
+    case = db.query(Case).filter(Case.id == case_id).first()
+    if not case:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Case not found",
+        )
+
+    # Verify ownership
+    if case.created_by != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access forbidden: You do not have permission to delete this case.",
+        )
+
+    # Collect MinIO keys (original image + Grad-CAM overlay & heatmap objects)
+    keys_to_delete: List[str] = []
+    for img in list(case.images or []):
+        if img.storage_key:
+            keys_to_delete.append(img.storage_key)
+        keys_to_delete.extend([
+            f"gradcam/overlay/{img.id}.png",
+            f"gradcam/{img.id}.png",
+            f"gradcam/heatmap/{img.id}.png",
+        ])
+
+    for key in keys_to_delete:
+        try:
+            storage_service.delete_file(key)
+        except Exception:
+            pass
+
+    # Delete linked notifications first to avoid FK constraint issues across dialects
+    db.query(Notification).filter(Notification.case_id == case.id).delete(synchronize_session=False)
+
+    # Cascade deletes images, predictions, and clinical reviews
+    db.delete(case)
+    db.commit()
+
+    record_audit_log(
+        db=db,
+        action="CASE_DELETED",
+        user_id=current_user.id,
+        details={"case_id": case_id, "deleted_objects_count": len(keys_to_delete)},
+    )
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(

@@ -19,6 +19,10 @@ import {
   Sparkles,
   RefreshCw,
   CheckCircle,
+  Stethoscope,
+  Clock,
+  UserCheck,
+  MessageSquare,
 } from 'lucide-react';
 
 const ImagePreviewThumbnail = ({ caseId, imageId, alt, src }) => {
@@ -606,6 +610,144 @@ export const CaseDetailPage = () => {
         )}
       </div>
 
+      {/* Clinician Review Section */}
+      <div
+        data-testid="clinician-review-section"
+        className="mt-8 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 sm:p-8"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-slate-100">
+          <div className="flex items-center space-x-3">
+            <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 border border-sky-200/70 flex items-center justify-center shrink-0">
+              <Stethoscope className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">Clinician Review</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Specialist verification and clinical commentary on your AI screening results
+              </p>
+            </div>
+          </div>
+
+          {caseData.clinician_confirmation ? (
+            <span
+              className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide border self-start sm:self-auto ${
+                caseData.clinician_confirmation.toLowerCase() === 'overridden'
+                  ? 'bg-purple-100 text-purple-800 border-purple-300'
+                  : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+              }`}
+            >
+              <CheckCircle className="w-3.5 h-3.5" />
+              <span>
+                {caseData.clinician_confirmation.toLowerCase() === 'overridden'
+                  ? 'Overridden'
+                  : 'Confirmed'}
+              </span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 self-start sm:self-auto">
+              <Clock className="w-3.5 h-3.5 text-amber-500" />
+              <span>Pending</span>
+            </span>
+          )}
+        </div>
+
+        {caseData.clinician_confirmation || caseData.reviewed_at ? (
+          <div className="pt-6 space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {/* Clinician Name & Role */}
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 flex items-start space-x-3">
+                <div className="w-9 h-9 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-sky-600 shrink-0">
+                  <UserCheck className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Reviewed By
+                  </div>
+                  <div className="text-sm font-bold text-slate-900 truncate mt-0.5">
+                    {caseData.clinician_name || 'Board-Certified Clinician'}
+                  </div>
+                  <div className="text-xs text-slate-500 capitalize">
+                    Role: {caseData.clinician_role || 'clinician'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Confirmation Label & Final Diagnosis */}
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 flex items-start space-x-3">
+                <div className="w-9 h-9 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-emerald-600 shrink-0">
+                  <CheckCircle className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Confirmation Status
+                  </div>
+                  <div className="text-sm font-bold text-slate-900 capitalize mt-0.5">
+                    {caseData.clinician_confirmation || 'confirmed'}
+                  </div>
+                  {caseData.clinician_confirmed_class && (
+                    <div className="text-xs text-slate-600 mt-0.5">
+                      Diagnosis:{' '}
+                      <span className="font-semibold text-slate-800">
+                        {caseData.clinician_confirmed_class_name ||
+                          DIAGNOSTIC_NAMES[caseData.clinician_confirmed_class.toLowerCase()] ||
+                          caseData.clinician_confirmed_class.toUpperCase()}
+                      </span>{' '}
+                      ({caseData.clinician_confirmed_class.toUpperCase()})
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Date & Time of Review */}
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 flex items-start space-x-3">
+                <div className="w-9 h-9 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-indigo-600 shrink-0">
+                  <Calendar className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Date &amp; Time of Review
+                  </div>
+                  <div className="text-sm font-bold text-slate-900 mt-0.5">
+                    {caseData.reviewed_at
+                      ? new Date(caseData.reviewed_at).toLocaleString(undefined, {
+                          year: 'numeric',
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })
+                      : 'Recently reviewed'}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Clinician Written Note / Comment */}
+            <div className="p-4 sm:p-5 rounded-xl bg-sky-50/50 border border-sky-200/80 space-y-2">
+              <div className="flex items-center space-x-2 text-xs font-bold uppercase tracking-wider text-sky-800">
+                <MessageSquare className="w-4 h-4 text-sky-600" />
+                <span>Clinician Notes &amp; Guidance</span>
+              </div>
+              <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                {caseData.clinician_note && caseData.clinician_note.trim().length > 0
+                  ? caseData.clinician_note
+                  : 'No additional written notes were provided by the reviewing clinician.'}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="py-10 text-center max-w-md mx-auto">
+            <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-500 flex items-center justify-center mx-auto mb-3">
+              <Clock className="w-6 h-6" />
+            </div>
+            <h3 className="text-sm font-bold text-slate-800">Pending clinician review</h3>
+            <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+              Your AI screening results are queued for review by a healthcare specialist. Once confirmed or updated, the clinician&apos;s notes and confirmation status will appear here.
+            </p>
+          </div>
+        )}
+      </div>
+
       {/* Milestone 3 Analysis Report Modal */}
       <AnalysisReportModal
         isOpen={isReportModalOpen}
@@ -626,7 +768,12 @@ export const CaseDetailPage = () => {
         confidence={selectedModalPred?.confidence}
         riskLevel={selectedModalPred?.risk_level}
         riskMessage={selectedModalPred?.risk_message}
-        gradcamAvailable={!(selectedModalPred?.demo_model || selectedModalImage?.demo_model)}
+        gradcamAvailable={true}
+        caseGradcamUrl={caseData?.gradcam_url}
+        numModelsUsed={selectedModalPred?.num_models_used}
+        onGradcamUpdated={(url) =>
+          setCaseData((prev) => (prev ? { ...prev, gradcam_url: url } : prev))
+        }
         analysisDate={selectedModalPred?.created_at}
       />
     </div>

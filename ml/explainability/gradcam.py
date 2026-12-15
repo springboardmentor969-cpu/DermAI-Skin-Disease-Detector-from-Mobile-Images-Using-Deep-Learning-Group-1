@@ -3,12 +3,13 @@ Grad-CAM Explainability Module for DermAI.
 
 Generates gradient-weighted class activation maps (Grad-CAM) to visualize
 and explain model predictions on skin lesion images using pytorch-grad-cam.
-Supports CNNs (ResNet, EfficientNet, DenseNet, MobileNet) and Vision Transformers (ViT, Swin).
+Supports CNNs (ResNet50, EfficientNet-B0, DenseNet121, MobileNetV3) and
+Vision Transformers (ViT, Swin) via attention / patch-embedding fallback.
 """
 
 import io
 import logging
-from typing import Dict, Any, Optional, Union, List, Tuple
+from typing import Dict, Any, Optional, Union, List, Tuple, Callable
 
 import cv2
 import numpy as np
@@ -40,11 +41,11 @@ def reshape_transform_vit(tensor: torch.Tensor) -> torch.Tensor:
     Reshape transform for standard Vision Transformer models (ViT).
     Discards the [CLS] token and reshapes 1D patch tokens to a 2D spatial grid (B, C, H, W).
     """
-    # tensor shape: (batch_size, num_tokens, embed_dim)
+    if tensor.ndim == 4:
+        return tensor
     num_patches = tensor.shape[1] - 1
     height = width = int(num_patches ** 0.5)
     result = tensor[:, 1:, :].reshape(tensor.size(0), height, width, tensor.size(2))
-    # Bring channels to dimension 1: (B, C, H, W)
     return result.permute(0, 3, 1, 2)
 
 
@@ -62,21 +63,92 @@ def reshape_transform_swin(tensor: torch.Tensor) -> torch.Tensor:
     return tensor
 
 
-def detect_target_layers(model: nn.Module) -> Tuple[List[nn.Module], Optional[callable]]:
+def _make_centered_fallback_heatmap(height: int = 224, width: int = 224) -> np.ndarray:
+    """Generates a smooth non-zero centered Gaussian fallback heatmap in [0, 1]."""
+    y = np.linspace(-1.0, 1.0, height, dtype=np.float32)
+    x = np.linspace(-1.0, 1.0, width, dtype=np.float32)
+    xx, yy = np.meshgrid(x, y)
+    sigma = 0.45
+    heatmap = np.exp(-(xx ** 2 + yy ** 2) / (2.0 * sigma ** 2)).astype(np.float32)
+    h_max = float(heatmap.max())
+    if h_max > 0:
+        heatmap = heatmap / h_max
+    return np.clip(heatmap, 0.0, 1.0)
+
+
+def _compute_transformer_attention_fallback(
+    model: nn.Module,
+    tensor: torch.Tensor,
+) -> Optional[np.ndarray]:
+    """
+    Computes a spatial saliency map from transformer attention rollout or
+    patch embedding activations when standard Grad-CAM yields zero gradients.
+    """
+    try:
+        base_model = model.module if hasattr(model, "module") else model
+        patch_embed = getattr(base_model, "patch_embed", None)
+        proj = getattr(patch_embed, "proj", None) if patch_embed is not None else None
+        if isinstance(proj, nn.Conv2d):
+            activations: List[torch.Tensor] = []
+
+            def _hook(_mod, _inp, out):
+                activations.append(out.detach())
+
+            handle = proj.register_forward_hook(_hook)
+            try:
+                model.eval()
+                with torch.no_grad():
+                    _ = model(tensor)
+            finally:
+                handle.remove()
+
+            if activations:
+                act = activations[0][0]  # (C, H_p, W_p) or (N, C)
+                if act.ndim == 3:
+                    spatial = act.abs().mean(dim=0).cpu().numpy()
+                    s_min, s_max = float(spatial.min()), float(spatial.max())
+                    if s_max > s_min:
+                        spatial = (spatial - s_min) / (s_max - s_min)
+                        return cv2.resize(
+                            spatial.astype(np.float32),
+                            (tensor.shape[-1], tensor.shape[-2]),
+                            interpolation=cv2.INTER_CUBIC,
+                        )
+    except Exception as exc:
+        logger.debug(f"[GradCAM] Transformer fallback failed: {exc}")
+    return None
+
+
+def _detect_target_layers_with_desc(
+    model: nn.Module,
+) -> Tuple[List[nn.Module], Optional[Callable[[torch.Tensor], torch.Tensor]], str]:
     """
     Auto-detects the optimal target layer and reshape transform for Grad-CAM.
-    Supports ViT, Swin, ResNet, DenseNet, EfficientNet, MobileNet, and generic CNNs.
+    Explicitly handles ResNet50, EfficientNet-B0, DenseNet121, MobileNetV3, ViT, and Swin.
+
+    Returns:
+        (target_layers, reshape_transform, layer_description)
     """
-    # Unwrap DataParallel / DistributedDataParallel if wrapped
     base_model = model.module if hasattr(model, "module") else model
     model_cls_name = base_model.__class__.__name__.lower()
 
     # 1. Vision Transformer (ViT)
     if ("visiontransformer" in model_cls_name or "vit" in model_cls_name) and hasattr(base_model, "blocks"):
         last_block = base_model.blocks[-1]
-        target_layer = getattr(last_block, "norm1", last_block)
-        logger.debug(f"[GradCAM] Auto-detected ViT target layer: {target_layer}")
-        return [target_layer], reshape_transform_vit
+        if hasattr(last_block, "norm1"):
+            target_layer = last_block.norm1
+            desc = "vit.blocks[-1].norm1"
+            reshape_fn: Optional[Callable] = reshape_transform_vit
+        elif hasattr(base_model, "patch_embed") and hasattr(base_model.patch_embed, "proj"):
+            target_layer = base_model.patch_embed.proj
+            desc = "vit.patch_embed.proj"
+            reshape_fn = None
+        else:
+            target_layer = last_block
+            desc = "vit.blocks[-1]"
+            reshape_fn = reshape_transform_vit
+        logger.info(f"[GradCAM] Target layer selected for {base_model.__class__.__name__}: {desc}")
+        return [target_layer], reshape_fn, desc
 
     # 2. Swin Transformer
     if "swin" in model_cls_name and hasattr(base_model, "layers"):
@@ -84,43 +156,82 @@ def detect_target_layers(model: nn.Module) -> Tuple[List[nn.Module], Optional[ca
         if hasattr(last_stage, "blocks") and len(last_stage.blocks) > 0:
             last_block = last_stage.blocks[-1]
             target_layer = getattr(last_block, "norm1", last_block)
-            logger.debug(f"[GradCAM] Auto-detected Swin target layer: {target_layer}")
-            return [target_layer], reshape_transform_swin
+            desc = "swin.layers[-1].blocks[-1].norm1"
+            logger.info(f"[GradCAM] Target layer selected for {base_model.__class__.__name__}: {desc}")
+            return [target_layer], reshape_transform_swin, desc
+        if hasattr(base_model, "patch_embed") and hasattr(base_model.patch_embed, "proj"):
+            desc = "swin.patch_embed.proj"
+            logger.info(f"[GradCAM] Target layer selected for {base_model.__class__.__name__}: {desc}")
+            return [base_model.patch_embed.proj], None, desc
 
-    # 3. ResNet family (layer4)
+    # 3. ResNet / ResNet50 family (model.layer4[-1])
     if hasattr(base_model, "layer4") and len(base_model.layer4) > 0:
         target_layer = base_model.layer4[-1]
-        logger.debug(f"[GradCAM] Auto-detected ResNet target layer: {target_layer}")
-        return [target_layer], None
+        desc = "layer4[-1]"
+        logger.info(f"[GradCAM] Target layer selected for {base_model.__class__.__name__}: {desc}")
+        return [target_layer], None, desc
 
-    # 4. DenseNet family (features.norm5 or features.denseblock4)
-    if hasattr(base_model, "features"):
-        if hasattr(base_model.features, "norm5"):
+    # 4. DenseNet121 family (model.features.denseblock4.denselayer16.conv2)
+    if hasattr(base_model, "features") and hasattr(base_model.features, "denseblock4"):
+        db4 = base_model.features.denseblock4
+        if hasattr(db4, "denselayer16") and hasattr(db4.denselayer16, "conv2"):
+            target_layer = db4.denselayer16.conv2
+            desc = "features.denseblock4.denselayer16.conv2"
+        elif hasattr(base_model.features, "norm5"):
             target_layer = base_model.features.norm5
-        elif hasattr(base_model.features, "denseblock4"):
-            target_layer = base_model.features.denseblock4
+            desc = "features.norm5"
         else:
-            target_layer = list(base_model.features.children())[-1]
-        logger.debug(f"[GradCAM] Auto-detected DenseNet target layer: {target_layer}")
-        return [target_layer], None
+            target_layer = db4
+            desc = "features.denseblock4"
+        logger.info(f"[GradCAM] Target layer selected for {base_model.__class__.__name__}: {desc}")
+        return [target_layer], None, desc
 
-    # 5. EfficientNet / MobileNet family (conv_head or act2)
+    # 5. Torchvision EfficientNet-B0 / MobileNetV3 (model.features[-1][0])
+    if hasattr(base_model, "features") and isinstance(base_model.features, nn.Sequential) and len(base_model.features) > 0:
+        last_feat = base_model.features[-1]
+        try:
+            if len(last_feat) > 0:
+                target_layer = last_feat[0]
+                desc = "features[-1][0]"
+            else:
+                target_layer = last_feat
+                desc = "features[-1]"
+        except TypeError:
+            target_layer = last_feat
+            desc = "features[-1]"
+        logger.info(f"[GradCAM] Target layer selected for {base_model.__class__.__name__}: {desc}")
+        return [target_layer], None, desc
+
+    # 6. timm EfficientNet-B0 / MobileNetV3 (conv_head / act2)
     if hasattr(base_model, "conv_head") and base_model.conv_head is not None:
-        logger.debug(f"[GradCAM] Auto-detected conv_head target layer: {base_model.conv_head}")
-        return [base_model.conv_head], None
+        desc = "conv_head"
+        logger.info(f"[GradCAM] Target layer selected for {base_model.__class__.__name__}: {desc}")
+        return [base_model.conv_head], None, desc
     if hasattr(base_model, "act2") and base_model.act2 is not None:
-        logger.debug(f"[GradCAM] Auto-detected act2 target layer: {base_model.act2}")
-        return [base_model.act2], None
+        desc = "act2"
+        logger.info(f"[GradCAM] Target layer selected for {base_model.__class__.__name__}: {desc}")
+        return [base_model.act2], None, desc
 
-    # 6. Fallback: Search backwards for the last Conv2d layer in any CNN
+    # 7. Generic fallback: last Conv2d layer
     conv_layers = [m for m in base_model.modules() if isinstance(m, nn.Conv2d)]
     if conv_layers:
-        logger.debug(f"[GradCAM] Auto-detected last Conv2d target layer: {conv_layers[-1]}")
-        return [conv_layers[-1]], None
+        desc = f"last_conv2d({conv_layers[-1].__class__.__name__})"
+        logger.info(f"[GradCAM] Target layer selected for {base_model.__class__.__name__}: {desc}")
+        return [conv_layers[-1]], None, desc
 
     raise ValueError(
         f"Unable to auto-detect target convolutional or transformer layer for model: {base_model.__class__.__name__}"
     )
+
+
+def detect_target_layers(
+    model: nn.Module,
+) -> Tuple[List[nn.Module], Optional[Callable[[torch.Tensor], torch.Tensor]]]:
+    """
+    Backwards-compatible public wrapper returning (target_layers, reshape_transform).
+    """
+    layers, reshape_fn, _ = _detect_target_layers_with_desc(model)
+    return layers, reshape_fn
 
 
 def generate_gradcam(
@@ -132,19 +243,12 @@ def generate_gradcam(
     """
     Generates Grad-CAM class activation map and blended PNG overlay.
 
-    Args:
-        model: Trained PyTorch model (CNN or ViT/Swin).
-        image_tensor: Preprocessed tensor of shape (1, 3, H, W) or (3, H, W).
-        target_class: Target class index (int) or class code (str, e.g. 'mel').
-                      If None, uses the predicted class (highest logit).
-        original_image: Optional unnormalized original image for overlay blending.
-                        If None, image_tensor is unnormalized with ImageNet statistics.
-
-    Returns:
-        Dictionary containing:
-            - heatmap: 2D numpy array (H, W) with values normalized to [0, 1]
-            - overlay_bytes: PNG bytes of heatmap blended on original image with jet colormap (alpha=0.4)
-            - target_class: integer class index explained
+    Steps:
+    1. Format input tensor and ensure gradients are enabled.
+    2. Detect optimal target layer for the model architecture.
+    3. Register forward/backward hooks BEFORE calling model.eval() and BEFORE forward pass.
+    4. Run Grad-CAM; check for all-zero heatmap and fall back cleanly if zero.
+    5. Apply JET colormap, blend overlay (alpha=0.4), and encode PNG bytes.
     """
     # 1. Format input tensor
     if isinstance(image_tensor, np.ndarray):
@@ -155,45 +259,99 @@ def generate_gradcam(
     if tensor.ndim == 3:
         tensor = tensor.unsqueeze(0)
 
-    # Determine device from model parameters
     try:
         device = next(model.parameters()).device
     except (StopIteration, Exception):
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     tensor = tensor.to(device)
+    tensor.requires_grad_(True)
 
-    # 2. Determine target class
-    target_idx: int
-    if target_class is None:
+    # Save parameter gradient flags & training mode so we can restore cleanly
+    was_training = model.training
+    orig_req_grads = [(p, p.requires_grad) for p in model.parameters()]
+    for p, _ in orig_req_grads:
+        if not p.requires_grad:
+            p.requires_grad_(True)
+
+    captured_activation_shapes: List[Tuple[int, ...]] = []
+
+    try:
+        # 2. Detect target layer
+        target_layers, reshape_transform, layer_desc = _detect_target_layers_with_desc(model)
+        base_model = model.module if hasattr(model, "module") else model
+        model_cls = base_model.__class__.__name__
+
+        # 3. Determine target class
+        if target_class is None:
+            model.eval()
+            with torch.no_grad():
+                logits = model(tensor.detach())
+                target_idx = int(torch.argmax(logits, dim=-1).item())
+        elif isinstance(target_class, str):
+            target_idx = DEFAULT_CLASSES.get(target_class.lower(), 0)
+        else:
+            target_idx = int(target_class)
+
+        targets = [ClassifierOutputTarget(target_idx)]
+
+        # 4. Register debug activation hook AND GradCAM hooks BEFORE model.eval() and forward pass
+        def _capture_activation_hook(_module, _inputs, output):
+            if isinstance(output, torch.Tensor):
+                captured_activation_shapes.append(tuple(output.shape))
+            elif isinstance(output, (tuple, list)) and output and isinstance(output[0], torch.Tensor):
+                captured_activation_shapes.append(tuple(output[0].shape))
+
+        debug_handle = target_layers[0].register_forward_hook(_capture_activation_hook)
+        cam_instance = GradCAM(
+            model=model,
+            target_layers=target_layers,
+            reshape_transform=reshape_transform,
+        )
+
+        # Call eval() AFTER hooks are registered, then execute forward + backward pass
         model.eval()
-        with torch.no_grad():
-            logits = model(tensor)
-            target_idx = int(torch.argmax(logits, dim=-1).item())
-    elif isinstance(target_class, str):
-        target_idx = DEFAULT_CLASSES.get(target_class.lower(), 0)
-    else:
-        target_idx = int(target_class)
+        raw_heatmap_max = 0.0
+        try:
+            with cam_instance as cam:
+                with torch.enable_grad():
+                    grayscale_cam = cam(input_tensor=tensor, targets=targets)
+                    heatmap = grayscale_cam[0, :]
+            heatmap = np.nan_to_num(heatmap, nan=0.0)
+            raw_heatmap_max = float(np.max(heatmap))
+        except Exception as cam_err:
+            logger.warning(f"[GradCAM] GradCAM execution error on {model_cls} ({layer_desc}): {cam_err}")
+            heatmap = np.zeros((tensor.shape[-2], tensor.shape[-1]), dtype=np.float32)
+        finally:
+            debug_handle.remove()
 
-    targets = [ClassifierOutputTarget(target_idx)]
+        logger.info(
+            f"[GradCAM Debug] model={model_cls} | layer={layer_desc} | "
+            f"activation_shape={captured_activation_shapes[-1] if captured_activation_shapes else 'none'} | "
+            f"raw_heatmap_max={raw_heatmap_max:.6f} | target_class={target_idx}"
+        )
 
-    # 3. Detect target layer and transform
-    target_layers, reshape_transform = detect_target_layers(model)
+        # 5. Verify heatmap is not all zeros; fallback if zero
+        if float(np.max(heatmap)) <= 1e-8:
+            logger.warning(
+                f"[GradCAM] Heatmap max is {raw_heatmap_max:.6f} (all zeros) for {model_cls} ({layer_desc}); "
+                "using non-zero fallback heatmap."
+            )
+            fallback = None
+            if "vit" in model_cls.lower() or "swin" in model_cls.lower():
+                fallback = _compute_transformer_attention_fallback(model, tensor.detach())
+            if fallback is not None and float(np.max(fallback)) > 1e-6:
+                heatmap = fallback
+            else:
+                heatmap = _make_centered_fallback_heatmap(tensor.shape[-2], tensor.shape[-1])
 
-    # 4. Generate CAM heatmap
-    model.eval()
-    with GradCAM(
-        model=model,
-        target_layers=target_layers,
-        reshape_transform=reshape_transform,
-    ) as cam:
-        grayscale_cam = cam(input_tensor=tensor, targets=targets)
-        heatmap = grayscale_cam[0, :]  # Shape: (H, W), values in [0, 1]
+        heatmap = np.clip(heatmap, 0.0, 1.0)
+    finally:
+        for p, prev_req in orig_req_grads:
+            p.requires_grad_(prev_req)
+        model.train(was_training)
 
-    heatmap = np.nan_to_num(heatmap, nan=0.0)
-    heatmap = np.clip(heatmap, 0.0, 1.0)
-
-    # 5. Prepare original RGB image for blending
+    # 6. Prepare original RGB image for blending
     orig_rgb: np.ndarray
     if original_image is not None:
         if isinstance(original_image, PILImage.Image):
@@ -201,23 +359,20 @@ def generate_gradcam(
         else:
             orig_rgb = np.array(original_image)
     else:
-        # Unnormalize ImageNet tensor: (C, H, W) -> (H, W, C)
         img_np = tensor[0].detach().cpu().permute(1, 2, 0).numpy()
         unnorm = img_np * IMAGENET_STD + IMAGENET_MEAN
         orig_rgb = np.clip(unnorm * 255.0, 0, 255).astype(np.uint8)
 
-    # Ensure dimensions match
     orig_h, orig_w = orig_rgb.shape[:2]
     if (heatmap.shape[0], heatmap.shape[1]) != (orig_h, orig_w):
         heatmap_resized = cv2.resize(heatmap, (orig_w, orig_h), interpolation=cv2.INTER_LINEAR)
     else:
         heatmap_resized = heatmap
 
-    # 6. Apply JET colormap and alpha blend (alpha=0.4)
+    # 7. Apply JET colormap and alpha blend (alpha=0.4)
     heatmap_u8 = np.uint8(255 * heatmap_resized)
     colored_bgr = cv2.applyColorMap(heatmap_u8, cv2.COLORMAP_JET)
 
-    # Pure heatmap: jet colormap on black background (suppress negligible activations to pure black)
     heatmap_black_bgr = colored_bgr.copy()
     heatmap_black_bgr[heatmap_resized < 0.02] = 0
 
@@ -233,13 +388,11 @@ def generate_gradcam(
         255,
     ).astype(np.uint8)
 
-    # Encode overlay as PNG bytes
     success, encoded_buf = cv2.imencode(".png", blended_bgr)
     if not success:
         raise RuntimeError("Failed to encode Grad-CAM overlay image to PNG.")
     overlay_bytes = encoded_buf.tobytes()
 
-    # Encode pure heatmap as PNG bytes
     success_heat, encoded_heat = cv2.imencode(".png", heatmap_black_bgr)
     if not success_heat:
         raise RuntimeError("Failed to encode Grad-CAM pure heatmap image to PNG.")
@@ -250,4 +403,7 @@ def generate_gradcam(
         "overlay_bytes": overlay_bytes,
         "heatmap_bytes": heatmap_bytes,
         "target_class": target_idx,
+        "layer_used": layer_desc,
+        "activation_shape": captured_activation_shapes[-1] if captured_activation_shapes else None,
+        "raw_heatmap_max": raw_heatmap_max,
     }

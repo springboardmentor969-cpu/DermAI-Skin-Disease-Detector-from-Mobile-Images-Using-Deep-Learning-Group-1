@@ -10,6 +10,7 @@
 [![MinIO](https://img.shields.io/badge/MinIO-S3_Compatible-c72c48?logo=minio&logoColor=white)](https://min.io)
 
 > ⚠️ **MEDICAL & CLINICAL DISCLAIMER**:  
+> **AI-assisted screening tool. Not a medical diagnosis.**  
 > **DermAI is an educational screening and clinical decision-support tool — NOT a definitive medical diagnosis.**  
 > It is designed to assist clinical triage and promote early risk stratification. It does not replace professional clinical judgment, physical examination, dermoscopic evaluation, or histopathological biopsy by a licensed physician or board-certified dermatologist.
 
@@ -40,6 +41,22 @@
 - **Confidence Calibration & Selective Triage**: Temperature scaling optimization and threshold sweeps ($\tau \in [0.40, 0.90]$) via `ml/evaluation/calibrate_confidence.py` to route uncertain cases to mandatory clinical review.
 - **Standardized Multi-Model Evaluation**: Automated evaluation suite (`evaluate.py`, `compare_models.py`) generating confusion matrices, ROC curves, macro-F1 bar charts, and markdown comparison tables strictly on the validation split.
 - **Frontend Clinical Decision Card**: Calm blue UI presentation displaying top prediction, confidence gauge, top-3 candidates, demo model banners, and mandatory disclaimers.
+
+#### Milestone 3 & 4 (Clinical Workflow, Notifications, Security & Production Hardening)
+- **Clinician Triage Dashboard & Review Sign-Off**: Dedicated clinician portal (`/clinician`, `/review/:image_id`) with confirmation/override workflow synced directly to PostgreSQL case records and surfaced cleanly in the patient's Case Detail view.
+- **Real-Time Notification System**: Persistent PostgreSQL `notifications` table, REST endpoints (`/notifications/`), automatic `review_complete` and `risk_alert` triggers, and a navbar bell UI with 30-second polling and unread tracking.
+- **Self-Service Patient Case Deletion**: Patient-only `DELETE /cases/{case_id}` endpoint removing DB records and MinIO original + Grad-CAM objects, paired with an optimistic-update confirmation modal on the My History timeline.
+- **Explainable AI (Grad-CAM) & Ensemble Calibration**: Soft-voting multi-model ensemble (`ml/ensemble/ensemble_predict.py`), temperature scaling probability calibration ($\text{ECE} < 0.10$), architecture-aware Grad-CAM (`ResNet50`, `EfficientNet-B0`, `DenseNet121`, `MobileNetV3`, `ViT`, `Swin`) with `/tmp` fallback, lazy case generation, and on-demand regeneration.
+- **Production Security & Deployment**: JWT access/refresh tokens with DB-backed revocation, `slowapi` rate limiting, strict MIME & magic-byte validation, security headers middleware, Redis prediction caching, multi-stage `Dockerfile.prod` images, Nginx reverse proxy, and `docker-compose.prod.yml`.
+
+### 🛠️ Tech Stack
+- **Backend**: FastAPI, SQLAlchemy 2.0, Alembic, PostgreSQL 16 (dev) / 15 (prod), Redis 7, MinIO (S3-compatible), `slowapi`, PyJWT
+- **Frontend**: React 19, Vite 8, Tailwind CSS v4, React Router, Axios, Recharts, `react-hot-toast`, `react-image-crop`, `lucide-react`, jsPDF
+- **ML & Explainability**: PyTorch, `timm`, `torchvision`, `segmentation_models_pytorch`, `pytorch-grad-cam`, `scikit-learn`, `scipy`, OpenCV, Albumentations
+- **DevOps**: Docker & Docker Compose, Nginx, Git, pytest
+
+### 📦 External Model Weights (>100 MB)
+Large trained model weight files (`.pt`, `.pth`) and raw HAM10000 datasets are excluded from Git via `.gitignore` (see [`.gitignore`](.gitignore)) to keep repository history lightweight and compliant with GitHub's 100 MB file limit. Upload or link trained weights from **Kaggle** or **Google Drive** before running production inference.
 
 ---
 
@@ -257,10 +274,14 @@ python ml/preprocessing/test_preprocessing.py
 npm --prefix frontend run build
 ```
 
-### Verified Test Coverage (24 Passing Tests)
-- **Authentication & RBAC (`backend/tests/test_auth.py`)**: 8 tests verifying registration, duplicate email rejection, admin creation lockdown, login tokens, failed attempts, and role protection.
-- **Case & Image Management (`backend/tests/test_cases.py`)**: 8 tests verifying case creation, patient demographic isolation, role-based visibility, file type and size validation, image uploads, and image streaming.
-- **AI Inference & Quality Gating (`backend/tests/test_inference.py`)**: 8 tests verifying dynamic config loading, quality rejection (rejecting "poor" images with 400), successful analysis, prediction persistence, confidence threshold warnings, top-3 candidates, demo model flags, and mandatory disclaimers.
+### Verified Test Coverage
+Run the full automated backend test suite (`make test` or `cd backend && pytest tests/ -v --tb=short`):
+- **Authentication & RBAC (`backend/tests/test_auth.py`)**: Registration, duplicate email rejection, admin creation lockdown, login tokens, failed attempts, and role protection.
+- **Case, Image & Deletion Management (`backend/tests/test_cases.py`)**: Case creation, patient demographic isolation, role-based visibility, file type and size validation, image uploads, streaming, and patient-only deletion with MinIO cleanup.
+- **AI Inference, Ensemble & Risk Scoring (`backend/tests/test_inference.py`, `backend/tests/test_ml.py`, `backend/tests/test_ensemble.py`, `backend/tests/test_risk_scorer.py`)**: Dynamic config loading, ensemble soft voting, quality rejection, risk tiers (`HIGH`/`MEDIUM`/`LOW`), and mandatory disclaimers.
+- **Grad-CAM Explainability (`backend/tests/test_gradcam.py`)**: Multi-architecture target layer detection, zero-heatmap fallback, lazy case generation, `/tmp` fallback streaming, and regeneration endpoint.
+- **Clinician Reviews & Notifications (`backend/tests/test_reviews.py`, `backend/tests/test_notifications.py`)**: Clinician sign-off/override persistence onto case records, patient review display, notification creation/polling/read state, and automatic `review_complete` / `risk_alert` triggers.
+- **Security Hardening (`backend/tests/test_security.py`)**: Rate limiting, MIME & magic-byte validation, refresh token rotation/logout revocation, CORS, and HTTP security headers.
 
 ---
 

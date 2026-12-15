@@ -169,7 +169,7 @@ def analyze_image(
     confidence = float(analysis_result["confidence"])
     is_low_conf = bool(confidence < settings.CONFIDENCE_THRESHOLD)
 
-    # 6. Save prediction in database
+    # 6. Save prediction in database and update case gradcam_url
     prediction = Prediction(
         image_id=image.id,
         model_version=analysis_result["model_version"],
@@ -179,6 +179,8 @@ def analyze_image(
         top_n=analysis_result.get("all_predictions") or analysis_result.get("top_n", []),
     )
     db.add(prediction)
+    if image.case and (analysis_result.get("gradcam_key") or not image.case.gradcam_url):
+        image.case.gradcam_url = f"/api/cases/{image.case_id}/gradcam"
     db.commit()
     db.refresh(prediction)
 
@@ -200,6 +202,16 @@ def analyze_image(
             "gradcam_generated": analysis_result.get("gradcam_key") is not None,
         },
     )
+
+    # 8. Notify all clinicians if HIGH risk case submitted by a patient
+    risk_lvl_upper = str(analysis_result.get("risk_level") or prediction.risk_level or "").upper()
+    is_patient_case = (
+        current_user.role == UserRole.PATIENT
+        or (image.case and image.case.creator and image.case.creator.role == UserRole.PATIENT)
+    )
+    if risk_lvl_upper == "HIGH" and is_patient_case and image.case_id:
+        from app.services.notification_service import notify_high_risk_clinicians
+        notify_high_risk_clinicians(db, image.case_id)
 
     return format_prediction_response(
         prediction,
@@ -302,25 +314,15 @@ def get_image_gradcam(
     check_image_case_access(image, current_user)
 
     img_type = (type or "overlay").strip().lower()
-    if img_type == "heatmap":
-        keys_to_try = [
-            f"gradcam/heatmap/{image_id}.png",
-            f"gradcam/{image_id}.png",
-        ]
-    else:
-        keys_to_try = [
-            f"gradcam/overlay/{image_id}.png",
-            f"gradcam/{image_id}.png",
-        ]
+    from app.services.gradcam_service import load_gradcam_bytes, ensure_case_gradcam
 
-    image_bytes = None
-    for key in keys_to_try:
+    image_bytes = load_gradcam_bytes(image_id=image_id, img_type=img_type, case_id=image.case_id)
+    if not image_bytes and image.case:
         try:
-            image_bytes = storage_service.get_file(key)
-            if image_bytes:
-                break
+            ensure_case_gradcam(image.case, db, force_regenerate=True)
+            image_bytes = load_gradcam_bytes(image_id=image_id, img_type=img_type, case_id=image.case_id)
         except Exception:
-            continue
+            pass
 
     if not image_bytes:
         raise HTTPException(
@@ -328,7 +330,11 @@ def get_image_gradcam(
             detail=f"Grad-CAM {img_type} image not found for image ID {image_id}.",
         )
 
-    return Response(content=image_bytes, media_type="image/png")
+    return Response(
+        content=image_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.get(

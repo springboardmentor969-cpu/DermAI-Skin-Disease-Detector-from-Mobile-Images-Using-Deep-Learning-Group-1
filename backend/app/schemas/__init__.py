@@ -30,6 +30,11 @@ from app.schemas.review import (
     ClinicianStatsResponse,
     ClinicianCaseItem,
 )
+from app.schemas.notification import (
+    NotificationCreate,
+    NotificationResponse,
+    NotificationReadAllResponse,
+)
 
 __all__ = [
     "UserBase",
@@ -54,4 +59,7 @@ __all__ = [
     "PendingReviewItem",
     "ClinicianStatsResponse",
     "ClinicianCaseItem",
+    "NotificationCreate",
+    "NotificationResponse",
+    "NotificationReadAllResponse",
 ]

@@ -27,6 +27,8 @@ ml/data/raw/
 ml/data/processed/
 ml/data/isic2018_task1/
 ml/data/hmnist/
+datasets/
+preprocessed datasets/
 ml/experiments/*.pt
 ml/experiments/*.pth
 ml/experiments/*.h5
@@ -43,7 +45,9 @@ Thumbs.db
 
 # Docker volumes
 postgres_data/
+postgres-data/
 minio_data/
+minio-data/
 
 # Logs
 *.log

@@ -222,3 +222,108 @@ def test_clinician_cases_filter(client: TestClient, test_setup):
 
     res_reviewed = client.get("/clinician/cases?filter=reviewed", headers=headers)
     assert res_reviewed.status_code == 200
+
+
+def test_patient_case_detail_includes_clinician_review(client: TestClient, test_setup, db_session: Session):
+    """
+    Verifies that when a clinician submits a review (via /images/{id}/review or /cases/{id}/review),
+    the case record persists clinician_note, clinician_confirmation, clinician_id, reviewed_at,
+    and GET /cases/{case_id} returns them to the patient who owns the case.
+    """
+    clinician = test_setup["clinician"]
+    patient_user = test_setup["patient_user"]
+    clinician_headers = {"Authorization": f"Bearer {test_setup['clinician_token']}"}
+    patient_headers = {"Authorization": f"Bearer {test_setup['patient_token']}"}
+
+    # Create a patient-owned case with an image
+    patient_record = Patient(age=38, gender="female", notes="Forearm spot")
+    db_session.add(patient_record)
+    db_session.commit()
+    db_session.refresh(patient_record)
+
+    patient_case = Case(
+        patient_id=patient_record.id,
+        created_by=patient_user.id,
+        body_location="Left Forearm",
+        status="submitted",
+    )
+    db_session.add(patient_case)
+    db_session.commit()
+    db_session.refresh(patient_case)
+
+    patient_image = Image(
+        case_id=patient_case.id,
+        storage_key=f"cases/{patient_case.id}/lesion.jpg",
+        source="camera",
+        quality_label="good",
+    )
+    db_session.add(patient_image)
+    db_session.commit()
+    db_session.refresh(patient_image)
+
+    # 1. Before clinician review: GET /cases/{case_id} shows pending (None review fields)
+    before_res = client.get(f"/cases/{patient_case.id}", headers=patient_headers)
+    assert before_res.status_code == 200
+    before_data = before_res.json()
+    assert before_data["clinician_confirmation"] is None
+    assert before_data["clinician_note"] is None
+    assert before_data["reviewed_at"] is None
+
+    # 2. Patient cannot POST /cases/{case_id}/review
+    forbidden_res = client.post(
+        f"/cases/{patient_case.id}/review",
+        json={"clinician_note": "Self review", "clinician_confirmation": "confirmed"},
+        headers=patient_headers,
+    )
+    assert forbidden_res.status_code == 403
+
+    # 3. Clinician submits review via POST /images/{image_id}/review (used by ClinicalReviewPage)
+    img_rev_res = client.post(
+        f"/images/{patient_image.id}/review",
+        json={
+            "notes": "Confirmed nevus, symmetrical pigment network.",
+            "confirmed_class": "nv",
+            "overridden": False,
+        },
+        headers=clinician_headers,
+    )
+    assert img_rev_res.status_code == 200
+
+    # 4. Patient fetches GET /cases/{case_id} and sees clinician review details
+    after_res = client.get(f"/cases/{patient_case.id}", headers=patient_headers)
+    assert after_res.status_code == 200
+    after_data = after_res.json()
+    assert after_data["status"] == "reviewed"
+    assert after_data["clinician_confirmation"] == "confirmed"
+    assert after_data["clinician_confirmed_class"] == "nv"
+    assert after_data["clinician_note"] == "Confirmed nevus, symmetrical pigment network."
+    assert after_data["clinician_id"] == clinician.id
+    assert after_data["clinician_name"] == clinician.full_name
+    assert after_data["clinician_role"] == "clinician"
+    assert after_data["reviewed_at"] is not None
+
+    # 5. Clinician overrides directly via POST /cases/{case_id}/review
+    case_rev_res = client.post(
+        f"/cases/{patient_case.id}/review",
+        json={
+            "clinician_note": "Overridden to melanoma; schedule urgent excision biopsy.",
+            "clinician_confirmation": "overridden",
+            "confirmed_class": "mel",
+        },
+        headers=clinician_headers,
+    )
+    assert case_rev_res.status_code == 200
+    case_rev_data = case_rev_res.json()
+    assert case_rev_data["clinician_confirmation"] == "overridden"
+    assert case_rev_data["overridden"] is True
+
+    # 6. Verify updated fields returned on patient's GET /cases/{case_id}
+    final_res = client.get(f"/cases/{patient_case.id}", headers=patient_headers)
+    assert final_res.status_code == 200
+    final_data = final_res.json()
+    assert final_data["clinician_confirmation"] == "overridden"
+    assert final_data["clinician_confirmed_class"] == "mel"
+    assert final_data["clinician_note"] == "Overridden to melanoma; schedule urgent excision biopsy."
+    assert final_data["clinician_name"] == clinician.full_name
+    assert final_data["reviewed_at"] is not None
+

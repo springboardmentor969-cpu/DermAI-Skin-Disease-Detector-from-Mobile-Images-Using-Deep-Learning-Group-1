@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { jsPDF } from 'jspdf';
+import toast from 'react-hot-toast';
 import {
   X,
   CheckCircle,
@@ -11,6 +12,7 @@ import {
   User,
   ShieldAlert,
   Info,
+  RefreshCw,
 } from 'lucide-react';
 import { casesApi } from '../api/client';
 
@@ -51,6 +53,8 @@ export const AnalysisReportModal = ({
   riskLevel = 'LOW',
   riskMessage,
   gradcamAvailable = true,
+  caseGradcamUrl = null,
+  onGradcamUpdated,
   analysisDate,
   disclaimer = 'DermAI is an educational & screening decision-support tool, NOT a medical diagnosis.',
   numModelsUsed,
@@ -58,8 +62,15 @@ export const AnalysisReportModal = ({
   const actualModelsCount = numModelsUsed ?? topPrediction?.num_models_used ?? (predictions && predictions[0]?.num_models_used) ?? (topPrediction?.ensemble ? 2 : 1);
   const [heatmapUrl, setHeatmapUrl] = useState(null);
   const [overlayUrl, setOverlayUrl] = useState(null);
+  const [resolvedCaseGradcamUrl, setResolvedCaseGradcamUrl] = useState(caseGradcamUrl);
   const [gradcamLoading, setGradcamLoading] = useState(false);
   const [gradcamError, setGradcamError] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
+  const pollTimerRef = useRef(null);
+
+  useEffect(() => {
+    setResolvedCaseGradcamUrl(caseGradcamUrl);
+  }, [caseGradcamUrl]);
 
   // Normalize predictions across all 7 skin disease classes
   const normalized = ALL_CLASSES.map((cls) => {
@@ -132,12 +143,40 @@ export const AnalysisReportModal = ({
 
   const exportDateStr = new Date().toISOString().split('T')[0];
 
-  // Load Grad-CAM images when modal opens
+  const loadGradcamVisuals = useCallback(
+    async (explicitGradcamUrl = null) => {
+      const targetUrl = explicitGradcamUrl || resolvedCaseGradcamUrl;
+      const [heatUrl, overUrl] = await Promise.all([
+        (caseId
+          ? casesApi.getCaseGradcamBlobUrl(caseId, 'heatmap', targetUrl).catch(() => null)
+          : Promise.resolve(null)
+        ).then((res) =>
+          res || (imageId ? casesApi.getGradcamBlobUrl(imageId, 'heatmap').catch(() => null) : null)
+        ),
+        (targetUrl || caseId
+          ? casesApi.getCaseGradcamBlobUrl(caseId, 'overlay', targetUrl).catch(() => null)
+          : Promise.resolve(null)
+        ).then((res) =>
+          res || (imageId ? casesApi.getGradcamBlobUrl(imageId, 'overlay').catch(() => null) : null)
+        ),
+      ]);
+      return { heatUrl, overUrl };
+    },
+    [caseId, imageId, resolvedCaseGradcamUrl]
+  );
+
+  // Load Grad-CAM images when modal opens, polling GET /cases/{caseId} every 5s up to 3 times if gradcam_url is null
   useEffect(() => {
-    if (!isOpen || !imageId || !gradcamAvailable) {
+    if (pollTimerRef.current) {
+      clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+
+    if (!isOpen || (!imageId && !caseId) || !gradcamAvailable) {
       setHeatmapUrl(null);
       setOverlayUrl(null);
       setGradcamError(false);
+      setGradcamLoading(false);
       return;
     }
 
@@ -145,30 +184,94 @@ export const AnalysisReportModal = ({
     setGradcamLoading(true);
     setGradcamError(false);
 
-    Promise.all([
-      casesApi.getGradcamBlobUrl(imageId, 'heatmap').catch(() => null),
-      casesApi.getGradcamBlobUrl(imageId, 'overlay').catch(() => null),
-    ])
-      .then(([heatUrl, overUrl]) => {
+    const attemptLoadWithPolling = async (retryAttempt = 0, urlToUse = caseGradcamUrl) => {
+      if (!isMounted) return;
+      try {
+        const { heatUrl, overUrl } = await loadGradcamVisuals(urlToUse);
         if (!isMounted) return;
-        if (!heatUrl && !overUrl) {
-          setGradcamError(true);
-        } else {
+
+        if (heatUrl || overUrl) {
           setHeatmapUrl(heatUrl);
           setOverlayUrl(overUrl || heatUrl);
+          setGradcamError(false);
+          setGradcamLoading(false);
+          return;
         }
-      })
-      .catch(() => {
-        if (isMounted) setGradcamError(true);
-      })
-      .finally(() => {
-        if (isMounted) setGradcamLoading(false);
-      });
+
+        // If gradcam_url is null/unavailable yet, poll GET /cases/{caseId} every 5s up to 3 times
+        if (!urlToUse && caseId && retryAttempt < 3) {
+          pollTimerRef.current = setTimeout(async () => {
+            if (!isMounted) return;
+            try {
+              const updatedCase = await casesApi.getCase(caseId);
+              if (!isMounted) return;
+              if (updatedCase?.gradcam_url) {
+                setResolvedCaseGradcamUrl(updatedCase.gradcam_url);
+                if (onGradcamUpdated) onGradcamUpdated(updatedCase.gradcam_url);
+                await attemptLoadWithPolling(retryAttempt + 1, updatedCase.gradcam_url);
+                return;
+              }
+            } catch {
+              // continue retry budget
+            }
+            await attemptLoadWithPolling(retryAttempt + 1, null);
+          }, 5000);
+          return;
+        }
+
+        // Retries exhausted
+        setGradcamError(true);
+        setGradcamLoading(false);
+      } catch {
+        if (isMounted) {
+          setGradcamError(true);
+          setGradcamLoading(false);
+        }
+      }
+    };
+
+    attemptLoadWithPolling(0, caseGradcamUrl);
 
     return () => {
       isMounted = false;
+      if (pollTimerRef.current) {
+        clearTimeout(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
     };
-  }, [isOpen, imageId, gradcamAvailable]);
+  }, [isOpen, imageId, caseId, gradcamAvailable, caseGradcamUrl, loadGradcamVisuals, onGradcamUpdated]);
+
+  const handleRegenerateGradcam = async () => {
+    if (!caseId || regenerating) return;
+    setRegenerating(true);
+    setGradcamError(false);
+    setGradcamLoading(true);
+
+    try {
+      const res = await casesApi.regenerateGradcam(caseId);
+      const nextUrl = res?.gradcam_url || `/api/cases/${caseId}/gradcam`;
+      setResolvedCaseGradcamUrl(nextUrl);
+      if (onGradcamUpdated) onGradcamUpdated(nextUrl);
+
+      const { heatUrl, overUrl } = await loadGradcamVisuals(nextUrl);
+      if (heatUrl || overUrl) {
+        setHeatmapUrl(heatUrl);
+        setOverlayUrl(overUrl || heatUrl);
+        setGradcamError(false);
+        toast.success('Grad-CAM visualization regenerated.');
+      } else {
+        setGradcamError(true);
+        toast.error('Unable to load regenerated Grad-CAM.');
+      }
+    } catch (err) {
+      console.error('Failed to regenerate Grad-CAM:', err);
+      setGradcamError(true);
+      toast.error(err.response?.data?.detail || 'Failed to regenerate Grad-CAM.');
+    } finally {
+      setRegenerating(false);
+      setGradcamLoading(false);
+    }
+  };
 
   // Handle ESC key to close modal
   useEffect(() => {
@@ -608,13 +711,28 @@ export const AnalysisReportModal = ({
 
           {/* Section 4 — Visual Explanations (Grad-CAM) */}
           <div className="space-y-4">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Visual Explanations
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Explainability visualization where available
-              </p>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Visual Explanations
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Grad-CAM Activation Heatmap &amp; feature attribution overlay
+                </p>
+              </div>
+
+              {caseId && (
+                <button
+                  type="button"
+                  onClick={handleRegenerateGradcam}
+                  disabled={regenerating || gradcamLoading}
+                  data-testid="regenerate-gradcam-button"
+                  className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${regenerating ? 'animate-spin text-sky-600' : ''}`} />
+                  <span>{regenerating ? 'Regenerating...' : 'Regenerate'}</span>
+                </button>
+              )}
             </div>
 
             {!gradcamAvailable || gradcamError ? (
@@ -665,10 +783,10 @@ export const AnalysisReportModal = ({
                 <div className="bg-slate-50 rounded-2xl border border-slate-200 p-3.5 flex flex-col justify-between">
                   <div>
                     <div className="text-xs font-bold text-slate-800 mb-1">
-                      2. Grad-CAM Heatmap
+                      2. Grad-CAM Activation Heatmap
                     </div>
                     <p className="text-[11px] text-slate-400 mb-2">
-                      Pure jet colormap on black background
+                      Grad-CAM Activation Heatmap (jet colormap)
                     </p>
                   </div>
                   <div className="relative rounded-xl overflow-hidden bg-black aspect-square flex items-center justify-center shadow-inner">
@@ -688,10 +806,10 @@ export const AnalysisReportModal = ({
                 <div className="bg-slate-50 rounded-2xl border border-slate-200 p-3.5 flex flex-col justify-between">
                   <div>
                     <div className="text-xs font-bold text-slate-800 mb-1">
-                      3. Grad-CAM Overlay
+                      3. Grad-CAM Activation Heatmap Overlay
                     </div>
                     <p className="text-[11px] text-slate-400 mb-2">
-                      Heatmap blended on original photo
+                      Grad-CAM Activation Heatmap blended on lesion photo
                     </p>
                   </div>
                   <div className="relative rounded-xl overflow-hidden bg-slate-900 aspect-square flex items-center justify-center shadow-inner">

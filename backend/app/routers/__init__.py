@@ -10,6 +10,7 @@ from app.routers.images import router as images_router
 from app.routers.history import router as history_router
 from app.routers.dashboard import router as dashboard_router
 from app.routers.reviews import router as reviews_router
+from app.routers.notifications import router as notifications_router
 
 __all__ = [
     "health_router",
@@ -20,4 +21,5 @@ __all__ = [
     "history_router",
     "dashboard_router",
     "reviews_router",
+    "notifications_router",
 ]

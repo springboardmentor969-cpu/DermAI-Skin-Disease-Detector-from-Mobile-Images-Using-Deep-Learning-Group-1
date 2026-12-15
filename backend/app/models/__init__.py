@@ -12,6 +12,7 @@ from app.models.prediction import Prediction
 from app.models.audit import AuditLog
 from app.models.refresh_token import RefreshToken
 from app.models.clinical_review import ClinicalReview
+from app.models.notification import Notification, NotificationType
 
 __all__ = [
     "Base",
@@ -24,4 +25,6 @@ __all__ = [
     "AuditLog",
     "RefreshToken",
     "ClinicalReview",
+    "Notification",
+    "NotificationType",
 ]

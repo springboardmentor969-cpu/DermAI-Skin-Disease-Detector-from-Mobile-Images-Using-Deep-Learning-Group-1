@@ -31,6 +31,7 @@ from app.routers import (
     history_router,
     dashboard_router,
     reviews_router,
+    notifications_router,
 )
 from app.services.inference import inference_service
 
@@ -131,10 +132,13 @@ app.include_router(health_router)
 app.include_router(auth_router, prefix="/auth")
 app.include_router(users_router, prefix="/users")
 app.include_router(cases_router)
+app.include_router(cases_router, prefix="/api", include_in_schema=False)
 app.include_router(images_router)
 app.include_router(history_router)
 app.include_router(dashboard_router)
 app.include_router(reviews_router)
+app.include_router(notifications_router)
+app.include_router(notifications_router, prefix="/api", include_in_schema=False)
 
 
 @app.get("/health", tags=["System Health"])

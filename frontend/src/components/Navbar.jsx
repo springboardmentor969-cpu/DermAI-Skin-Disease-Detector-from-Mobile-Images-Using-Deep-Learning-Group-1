@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { AboutModal } from './AboutModal';
+import { NotificationBell } from './NotificationBell';
 
 export const Navbar = () => {
   const { user, isAuthenticated, logout } = useAuth();
@@ -161,6 +162,9 @@ export const Navbar = () => {
 
                 <div className="h-6 w-px bg-slate-200 mx-1"></div>
 
+                {/* Real-time Notifications Bell */}
+                <NotificationBell />
+
                 {/* User Profile Badge */}
                 <div className="flex items-center space-x-2 pl-1">
                   <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-300 flex items-center justify-center text-slate-600">
@@ -203,6 +207,7 @@ export const Navbar = () => {
 
           {/* Mobile Hamburger Toggle Button */}
           <div className="flex items-center md:hidden space-x-2">
+            {isAuthenticated && <NotificationBell />}
             <button
               type="button"
               onClick={() => setAboutOpen(true)}

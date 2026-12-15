@@ -189,6 +189,20 @@ class MLService:
 
         cached = self.get_cached_prediction(image_input)
         if cached is not None:
+            # Ensure Grad-CAM PNG exists for this specific image_id even on Redis cache hit
+            if image_id is not None:
+                try:
+                    from app.services.gradcam_service import load_gradcam_bytes
+                    if not load_gradcam_bytes(image_id, "overlay"):
+                        g_res = inference_service.generate_gradcam_for_image(
+                            image_input=image_input,
+                            image_id=image_id,
+                            target_class=cached.get("predicted_class"),
+                        )
+                        if g_res and g_res.get("gradcam_key"):
+                            cached["gradcam_key"] = g_res["gradcam_key"]
+                except Exception as exc:
+                    logger.warning(f"[MLService] Grad-CAM backfill on cache hit failed for image #{image_id}: {exc}")
             return cached
 
         # Execute ensemble inference across available checkpoints

@@ -97,6 +97,17 @@ class CaseResponse(CaseBase):
     patient: Optional[PatientResponse] = None
     images: List[ImageResponse] = []
 
+    # Clinician Review Fields
+    clinician_note: Optional[str] = None
+    clinician_confirmation: Optional[str] = None
+    clinician_confirmed_class: Optional[str] = None
+    clinician_confirmed_class_name: Optional[str] = None
+    clinician_id: Optional[int] = None
+    clinician_name: Optional[str] = None
+    clinician_role: Optional[str] = None
+    reviewed_at: Optional[datetime] = None
+    gradcam_url: Optional[str] = None
+
     model_config = ConfigDict(from_attributes=True)
 
 

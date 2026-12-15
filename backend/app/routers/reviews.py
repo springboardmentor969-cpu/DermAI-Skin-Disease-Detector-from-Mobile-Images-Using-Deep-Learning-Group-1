@@ -26,11 +26,14 @@ from app.models.clinical_review import ClinicalReview
 from app.schemas.review import (
     ClinicalReviewCreate,
     ClinicalReviewResponse,
+    CaseReviewCreate,
+    CaseReviewResponse,
     PendingReviewItem,
     ClinicianStatsResponse,
     ClinicianCaseItem,
 )
 from app.services.auth_service import record_audit_log
+from app.services.notification_service import notify_review_complete
 from app.services.risk_scorer import compute_risk
 
 router = APIRouter(tags=["Clinical Reviews"])
@@ -81,6 +84,8 @@ def save_clinical_review(
 
     # Clean class code
     class_code = payload.confirmed_class.lower().strip()
+    review_time = datetime.now(timezone.utc)
+    confirmation_label = "overridden" if payload.overridden else "confirmed"
 
     # Upsert review record
     review = db.query(ClinicalReview).filter(ClinicalReview.image_id == image_id).first()
@@ -89,7 +94,7 @@ def save_clinical_review(
         review.notes = payload.notes
         review.confirmed_class = class_code
         review.overridden = payload.overridden
-        review.created_at = datetime.now(timezone.utc)
+        review.created_at = review_time
     else:
         review = ClinicalReview(
             image_id=image_id,
@@ -97,16 +102,26 @@ def save_clinical_review(
             notes=payload.notes,
             confirmed_class=class_code,
             overridden=payload.overridden,
-            created_at=datetime.now(timezone.utc),
+            created_at=review_time,
         )
         db.add(review)
 
-    # Update parent case status to reviewed if associated
+    # Persist clinician review fields onto parent case record for patient retrieval
     if image.case:
         image.case.status = "reviewed"
+        image.case.clinician_note = payload.notes
+        image.case.clinician_confirmation = confirmation_label
+        image.case.clinician_confirmed_class = class_code
+        image.case.clinician_id = current_user.id
+        image.case.reviewed_at = review_time
 
     db.commit()
     db.refresh(review)
+
+    # Notify patient case owner that review is complete
+    if image.case:
+        pred_label = CLASS_MAP.get(class_code, class_code)
+        notify_review_complete(db, image.case, current_user, pred_label)
 
     # Log to audit trail
     record_audit_log(
@@ -115,12 +130,15 @@ def save_clinical_review(
         user_id=current_user.id,
         details={
             "image_id": image_id,
+            "case_id": image.case_id,
             "confirmed_class": class_code,
+            "clinician_confirmation": confirmation_label,
             "overridden": payload.overridden,
             "review_id": review.id,
         },
     )
 
+    role_val = current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role)
     return ClinicalReviewResponse(
         id=review.id,
         image_id=review.image_id,
@@ -131,6 +149,170 @@ def save_clinical_review(
         overridden=review.overridden,
         created_at=review.created_at,
         clinician_name=current_user.full_name or current_user.email,
+        clinician_role=role_val,
+    )
+
+
+@router.post(
+    "/cases/{case_id}/review",
+    response_model=CaseReviewResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Save or update clinician review for a case",
+    description="Saves clinician_note, clinician_confirmation, clinician_id, and reviewed_at directly to the case record.",
+)
+def save_case_review(
+    case_id: int,
+    payload: CaseReviewCreate,
+    current_user: User = Depends(require_role(UserRole.CLINICIAN, UserRole.ADMIN, "clinician", "admin")),
+    db: Session = Depends(get_db),
+):
+    case = db.query(Case).filter(Case.id == case_id).first()
+    if not case:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Case with ID {case_id} not found.",
+        )
+
+    review_time = datetime.now(timezone.utc)
+    is_overridden = bool(payload.overridden) if payload.overridden is not None else (
+        str(payload.clinician_confirmation or "").strip().lower() == "overridden"
+    )
+    confirmation_label = (
+        str(payload.clinician_confirmation).strip().lower()
+        if payload.clinician_confirmation
+        else ("overridden" if is_overridden else "confirmed")
+    )
+
+    # Determine confirmed_class (from payload or fallback to latest prediction in case)
+    class_code = payload.confirmed_class.lower().strip() if payload.confirmed_class else None
+    latest_image = (
+        db.query(Image)
+        .filter(Image.case_id == case.id)
+        .order_by(desc(Image.id))
+        .first()
+    )
+    if not class_code and latest_image:
+        latest_pred = (
+            db.query(Prediction)
+            .filter(Prediction.image_id == latest_image.id)
+            .order_by(desc(Prediction.created_at), desc(Prediction.id))
+            .first()
+        )
+        if latest_pred:
+            class_code = latest_pred.predicted_class.lower().strip()
+
+    # Persist directly to case record
+    case.status = "reviewed"
+    case.clinician_note = payload.clinician_note
+    case.clinician_confirmation = confirmation_label
+    case.clinician_confirmed_class = class_code
+    case.clinician_id = current_user.id
+    case.reviewed_at = review_time
+
+    # Sync ClinicalReview record on latest image if present
+    if latest_image and class_code:
+        review = db.query(ClinicalReview).filter(ClinicalReview.image_id == latest_image.id).first()
+        if review:
+            review.clinician_id = current_user.id
+            review.notes = payload.clinician_note
+            review.confirmed_class = class_code
+            review.overridden = is_overridden
+            review.created_at = review_time
+        else:
+            db.add(
+                ClinicalReview(
+                    image_id=latest_image.id,
+                    clinician_id=current_user.id,
+                    notes=payload.clinician_note,
+                    confirmed_class=class_code,
+                    overridden=is_overridden,
+                    created_at=review_time,
+                )
+            )
+
+    db.commit()
+    db.refresh(case)
+
+    # Notify patient case owner that review is complete
+    pred_label = CLASS_MAP.get(class_code, class_code) if class_code else confirmation_label.capitalize()
+    notify_review_complete(db, case, current_user, pred_label)
+
+    record_audit_log(
+        db=db,
+        action="CASE_REVIEW_SUBMITTED",
+        user_id=current_user.id,
+        details={
+            "case_id": case.id,
+            "clinician_confirmation": confirmation_label,
+            "confirmed_class": class_code,
+            "overridden": is_overridden,
+        },
+    )
+
+    role_val = current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role)
+    return CaseReviewResponse(
+        case_id=case.id,
+        status=case.status,
+        clinician_id=case.clinician_id,
+        clinician_name=current_user.full_name or current_user.email,
+        clinician_role=role_val,
+        clinician_note=case.clinician_note,
+        clinician_confirmation=case.clinician_confirmation,
+        clinician_confirmed_class=case.clinician_confirmed_class,
+        clinician_confirmed_class_name=CLASS_MAP.get(class_code, class_code) if class_code else None,
+        overridden=is_overridden,
+        reviewed_at=case.reviewed_at,
+    )
+
+
+@router.get(
+    "/cases/{case_id}/review",
+    response_model=CaseReviewResponse,
+    summary="Fetch clinician review for a case",
+    description="Retrieves clinician review details saved for a case.",
+)
+def get_case_review(
+    case_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    case = db.query(Case).filter(Case.id == case_id).first()
+    if not case:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Case with ID {case_id} not found.",
+        )
+
+    if current_user.role == UserRole.PATIENT and case.created_by != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access forbidden: You do not have permission to view this case review.",
+        )
+
+    clinician_name = None
+    clinician_role = None
+    if case.clinician:
+        clinician_name = case.clinician.full_name or case.clinician.email
+        clinician_role = (
+            case.clinician.role.value if hasattr(case.clinician.role, "value") else str(case.clinician.role)
+        )
+
+    return CaseReviewResponse(
+        case_id=case.id,
+        status=case.status,
+        clinician_id=case.clinician_id,
+        clinician_name=clinician_name,
+        clinician_role=clinician_role,
+        clinician_note=case.clinician_note,
+        clinician_confirmation=case.clinician_confirmation,
+        clinician_confirmed_class=case.clinician_confirmed_class,
+        clinician_confirmed_class_name=(
+            CLASS_MAP.get(case.clinician_confirmed_class, case.clinician_confirmed_class)
+            if case.clinician_confirmed_class
+            else None
+        ),
+        overridden=(case.clinician_confirmation == "overridden"),
+        reviewed_at=case.reviewed_at,
     )
 
 
@@ -153,8 +335,12 @@ def get_clinical_review(
         )
 
     clinician_name = None
+    clinician_role = None
     if review.clinician:
         clinician_name = review.clinician.full_name or review.clinician.email
+        clinician_role = (
+            review.clinician.role.value if hasattr(review.clinician.role, "value") else str(review.clinician.role)
+        )
 
     return ClinicalReviewResponse(
         id=review.id,
@@ -166,6 +352,7 @@ def get_clinical_review(
         overridden=review.overridden,
         created_at=review.created_at,
         clinician_name=clinician_name,
+        clinician_role=clinician_role,
     )
 
 

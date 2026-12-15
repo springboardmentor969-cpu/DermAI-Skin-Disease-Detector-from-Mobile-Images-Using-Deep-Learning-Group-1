@@ -240,6 +240,58 @@ class InferenceService:
         self._is_mock = False
         self._mock_fn = None
 
+    def generate_gradcam_for_image(
+        self,
+        image_input: Union[str, Path, bytes, bytearray, PILImage.Image, np.ndarray],
+        image_id: Optional[int] = None,
+        target_class: Optional[Union[int, str]] = None,
+        case_id: Optional[int] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Generates and persists Grad-CAM overlay & heatmap PNGs using the active loaded model instance.
+        Falls back to /tmp local storage if MinIO upload fails.
+        """
+        if self.model is None and self.is_ensemble and self.ensemble_model_paths:
+            try:
+                from app.services.ensemble import load_model_from_checkpoint, resolve_model_path
+                resolved = resolve_model_path(self.ensemble_model_paths[0])
+                if resolved:
+                    self.model, _, _ = load_model_from_checkpoint(resolved, device=self.device)
+            except Exception as exc:
+                logger.warning(f"[InferenceService] Failed loading ensemble primary model for Grad-CAM: {exc}")
+
+        if self.model is None:
+            self.load_model()
+
+        if self.model is None:
+            return None
+
+        pil_img = validate_image(image_input)
+        img_rgb = np.array(pil_img.convert("RGB"))
+        preprocessed_tensor = preprocess_image(img_rgb)
+        input_batch = torch.from_numpy(preprocessed_tensor).unsqueeze(0).to(self.device)
+
+        gradcam_res = generate_gradcam(
+            model=self.model,
+            image_tensor=input_batch,
+            target_class=target_class,
+            original_image=img_rgb,
+        )
+        overlay_bytes = gradcam_res.get("overlay_bytes")
+        heatmap_bytes = gradcam_res.get("heatmap_bytes")
+
+        from app.services.gradcam_service import save_gradcam_artifacts
+        storage_info = save_gradcam_artifacts(
+            image_id=image_id,
+            overlay_bytes=overlay_bytes,
+            heatmap_bytes=heatmap_bytes,
+            case_id=case_id,
+        )
+        return {
+            **gradcam_res,
+            **storage_info,
+        }
+
     def predict(
         self,
         image_input: Union[str, Path, bytes, bytearray, PILImage.Image, np.ndarray],
@@ -256,7 +308,7 @@ class InferenceService:
         conf_threshold = threshold if threshold is not None else self.confidence_threshold
         is_demo = self.is_demo_model
 
-        # Handle pytest mock
+        # Check for pytest mock first, then handle inference
         if self._is_mock and hasattr(self, "_mock_fn") and self._mock_fn is not None:
             return self._mock_fn(image_input)
 
@@ -331,10 +383,11 @@ class InferenceService:
             )
             model_version_str = ens_result.get("model_version", self.model_version)
 
-            # Grad-CAM Explainability Generation for Ensemble
+            # Grad-CAM Explainability Generation for Ensemble (using cached model instance)
             gradcam_key: Optional[str] = None
             try:
                 from app.services.ensemble import load_model_from_checkpoint, resolve_model_path
+                from app.services.gradcam_service import save_gradcam_artifacts
                 resolved = resolve_model_path(self.ensemble_model_paths[0])
                 if resolved:
                     first_model, _, _ = load_model_from_checkpoint(resolved, device=self.device)
@@ -344,29 +397,12 @@ class InferenceService:
                         target_class=top_pred_class,
                         original_image=classification_input,
                     )
-                    overlay_bytes = gradcam_res.get("overlay_bytes")
-                    heatmap_bytes = gradcam_res.get("heatmap_bytes")
-                    if image_id is not None:
-                        if overlay_bytes:
-                            # Store overlay in both paths for compatibility
-                            storage_service.upload_file(
-                                file_bytes=overlay_bytes,
-                                storage_key=f"gradcam/overlay/{image_id}.png",
-                                content_type="image/png",
-                            )
-                            storage_service.upload_file(
-                                file_bytes=overlay_bytes,
-                                storage_key=f"gradcam/{image_id}.png",
-                                content_type="image/png",
-                            )
-                            gradcam_key = f"gradcam/{image_id}.png"
-                        if heatmap_bytes:
-                            # Store pure jet heatmap
-                            storage_service.upload_file(
-                                file_bytes=heatmap_bytes,
-                                storage_key=f"gradcam/heatmap/{image_id}.png",
-                                content_type="image/png",
-                            )
+                    storage_info = save_gradcam_artifacts(
+                        image_id=image_id,
+                        overlay_bytes=gradcam_res.get("overlay_bytes"),
+                        heatmap_bytes=gradcam_res.get("heatmap_bytes"),
+                    )
+                    gradcam_key = storage_info.get("gradcam_key")
             except Exception as e:
                 logger.warning(f"[InferenceService] Ensemble Grad-CAM generation failed: {e}")
 
@@ -467,35 +503,19 @@ class InferenceService:
         gradcam_key: Optional[str] = None
         try:
             if self.model is not None:
+                from app.services.gradcam_service import save_gradcam_artifacts
                 gradcam_res = generate_gradcam(
                     model=self.model,
                     image_tensor=input_batch,
                     target_class=predicted_class,
                     original_image=classification_input,
                 )
-                overlay_bytes = gradcam_res.get("overlay_bytes")
-                heatmap_bytes = gradcam_res.get("heatmap_bytes")
-                if image_id is not None:
-                    if overlay_bytes:
-                        # Store overlay in both paths for compatibility
-                        storage_service.upload_file(
-                            file_bytes=overlay_bytes,
-                            storage_key=f"gradcam/overlay/{image_id}.png",
-                            content_type="image/png",
-                        )
-                        storage_service.upload_file(
-                            file_bytes=overlay_bytes,
-                            storage_key=f"gradcam/{image_id}.png",
-                            content_type="image/png",
-                        )
-                        gradcam_key = f"gradcam/{image_id}.png"
-                    if heatmap_bytes:
-                        # Store pure jet heatmap
-                        storage_service.upload_file(
-                            file_bytes=heatmap_bytes,
-                            storage_key=f"gradcam/heatmap/{image_id}.png",
-                            content_type="image/png",
-                        )
+                storage_info = save_gradcam_artifacts(
+                    image_id=image_id,
+                    overlay_bytes=gradcam_res.get("overlay_bytes"),
+                    heatmap_bytes=gradcam_res.get("heatmap_bytes"),
+                )
+                gradcam_key = storage_info.get("gradcam_key")
         except Exception as e:
             logger.warning(f"[InferenceService] Grad-CAM generation failed: {e}")
 

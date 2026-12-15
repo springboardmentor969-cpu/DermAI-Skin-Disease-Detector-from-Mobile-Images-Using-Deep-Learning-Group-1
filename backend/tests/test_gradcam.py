@@ -222,3 +222,87 @@ def test_get_image_gradcam_endpoint(client: TestClient, db_session: Session, mon
     )
     assert forbidden_res.status_code == 403
 
+
+def test_case_lazy_gradcam_tmp_fallback_and_regenerate(client: TestClient, db_session: Session, monkeypatch):
+    """
+    Verifies:
+    - GET /api/cases/{case_id} lazily generates Grad-CAM if gradcam_url is null
+    - MinIO upload failure falls back cleanly to /tmp and GET /api/cases/{case_id}/gradcam streams PNG
+    - POST /api/cases/{case_id}/regenerate-gradcam regenerates Grad-CAM
+    """
+    patient_token = get_auth_token(client, "lazy_gradcam@example.com", "patient")
+    headers = {"Authorization": f"Bearer {patient_token}"}
+
+    # Create case as this patient
+    case_res = client.post("/api/cases", json={"body_location": "Upper Arm"}, headers=headers)
+    assert case_res.status_code == 201
+    case_id = case_res.json()["id"]
+
+    # Create image row on case with original bytes available in storage
+    jpeg_bytes = create_test_jpeg(224, 224)
+    img = Image(case_id=case_id, storage_key=f"cases/{case_id}/arm.jpg", quality_label="good")
+    db_session.add(img)
+    db_session.commit()
+    db_session.refresh(img)
+
+    # Simulate MinIO upload failure while get_file returns original image bytes
+    def fail_upload(*args, **kwargs):
+        raise RuntimeError("Simulated MinIO outage")
+
+    def mock_get_file(key, *args, **kwargs):
+        if key == img.storage_key:
+            return jpeg_bytes
+        raise FileNotFoundError(key)
+
+    monkeypatch.setattr(storage_service, "upload_file", fail_upload)
+    monkeypatch.setattr(storage_service, "get_file", mock_get_file)
+
+    # Set lightweight resnet18 on singleton so lazy generation runs fast in test
+    inference_service.reset_mock()
+    monkeypatch.setattr(inference_service, "model", timm.create_model("resnet18", pretrained=False, num_classes=7).eval())
+
+    # 1. GET /api/cases/{case_id} lazily triggers generation -> falls back to /tmp -> returns gradcam_url
+    get_res = client.get(f"/api/cases/{case_id}", headers=headers)
+    assert get_res.status_code == 200
+    assert get_res.json()["gradcam_url"] == f"/api/cases/{case_id}/gradcam"
+
+    # 2. GET /api/cases/{case_id}/gradcam streams the PNG from /tmp fallback
+    stream_res = client.get(f"/api/cases/{case_id}/gradcam", headers=headers)
+    assert stream_res.status_code == 200
+    assert stream_res.headers["content-type"] == "image/png"
+    assert stream_res.content[:8] == b"\x89PNG\r\n\x1a\n"
+
+    # 3. POST /api/cases/{case_id}/regenerate-gradcam regenerates and returns ok
+    regen_res = client.post(f"/api/cases/{case_id}/regenerate-gradcam", headers=headers)
+    assert regen_res.status_code == 200
+    assert regen_res.json()["gradcam_url"] == f"/api/cases/{case_id}/gradcam"
+    assert regen_res.json()["status"] == "ok"
+
+
+def test_zero_heatmap_fallback_and_torchvision_layers():
+    """
+    Verifies torchvision EfficientNet-B0 (`features[-1][0]`) and DenseNet121 layer selection,
+    and confirms generate_gradcam returns non-zero heatmap even when gradients are zeroed.
+    """
+    import torchvision.models as tv_models
+    from ml.explainability.gradcam import _detect_target_layers_with_desc
+
+    eff = tv_models.efficientnet_b0(weights=None)
+    eff_layers, _, eff_desc = _detect_target_layers_with_desc(eff)
+    assert eff_desc == "features[-1][0]"
+    assert eff_layers[0] is eff.features[-1][0]
+
+    dn = tv_models.densenet121(weights=None)
+    dn_layers, _, dn_desc = _detect_target_layers_with_desc(dn)
+    assert dn_desc == "features.denseblock4.denselayer16.conv2"
+    assert dn_layers[0] is dn.features.denseblock4.denselayer16.conv2
+
+    # Force a zero-output classifier (all-zero weights in head) to verify non-zero fallback heatmap
+    with torch.no_grad():
+        for p in eff.classifier.parameters():
+            p.zero_()
+    res = generate_gradcam(eff, torch.randn(1, 3, 224, 224), target_class=0)
+    assert float(res["heatmap"].max()) > 0.0
+    assert res["overlay_bytes"][:8] == b"\x89PNG\r\n\x1a\n"
+
+

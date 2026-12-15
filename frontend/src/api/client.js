@@ -75,6 +75,10 @@ export const casesApi = {
     const response = await apiClient.post('/cases', caseData);
     return response.data;
   },
+  deleteCase: async (caseId) => {
+    const response = await apiClient.delete(`/cases/${caseId}`);
+    return response.data;
+  },
   uploadImage: async (caseId, formData) => {
     const response = await apiClient.post(`/cases/${caseId}/images`, formData, {
       headers: {
@@ -103,10 +107,25 @@ export const casesApi = {
   },
   getGradcamBlobUrl: async (imageId, type = 'overlay') => {
     const response = await apiClient.get(`/images/${imageId}/gradcam`, {
-      params: { type },
+      params: { type, t: Date.now() },
       responseType: 'blob',
     });
     return URL.createObjectURL(response.data);
+  },
+  getCaseGradcamBlobUrl: async (caseId, type = 'overlay', customUrl = null) => {
+    let endpoint = `/cases/${caseId}/gradcam`;
+    if (customUrl) {
+      endpoint = customUrl.startsWith('/api/') ? customUrl.slice(4) : customUrl;
+    }
+    const response = await apiClient.get(endpoint, {
+      params: { type, t: Date.now() },
+      responseType: 'blob',
+    });
+    return URL.createObjectURL(response.data);
+  },
+  regenerateGradcam: async (caseId) => {
+    const response = await apiClient.post(`/cases/${caseId}/regenerate-gradcam`);
+    return response.data;
   },
   getPatientHistory: async (patientId = 'me', page = 1, limit = 10) => {
     const response = await apiClient.get(`/patients/${patientId}/history`, {
@@ -159,10 +178,25 @@ export const imagesApi = {
   },
   getGradcamBlobUrl: async (imageId, type = 'overlay') => {
     const response = await apiClient.get(`/images/${imageId}/gradcam`, {
-      params: { type },
+      params: { type, t: Date.now() },
       responseType: 'blob',
     });
     return URL.createObjectURL(response.data);
+  },
+  getCaseGradcamBlobUrl: async (caseId, type = 'overlay', customUrl = null) => {
+    let endpoint = `/cases/${caseId}/gradcam`;
+    if (customUrl) {
+      endpoint = customUrl.startsWith('/api/') ? customUrl.slice(4) : customUrl;
+    }
+    const response = await apiClient.get(endpoint, {
+      params: { type, t: Date.now() },
+      responseType: 'blob',
+    });
+    return URL.createObjectURL(response.data);
+  },
+  regenerateGradcam: async (caseId) => {
+    const response = await apiClient.post(`/cases/${caseId}/regenerate-gradcam`);
+    return response.data;
   },
 };
 
@@ -173,6 +207,14 @@ export const reviewsApi = {
   },
   getReview: async (imageId) => {
     const response = await apiClient.get(`/images/${imageId}/review`);
+    return response.data;
+  },
+  submitCaseReview: async (caseId, reviewData) => {
+    const response = await apiClient.post(`/cases/${caseId}/review`, reviewData);
+    return response.data;
+  },
+  getCaseReview: async (caseId) => {
+    const response = await apiClient.get(`/cases/${caseId}/review`);
     return response.data;
   },
   getPending: async (page = 1, limit = 20) => {
@@ -189,6 +231,25 @@ export const reviewsApi = {
     const response = await apiClient.get('/clinician/cases', {
       params: { filter, page, limit },
     });
+    return response.data;
+  },
+};
+
+export const notificationsApi = {
+  getNotifications: async () => {
+    const response = await apiClient.get('/notifications/');
+    return response.data;
+  },
+  markRead: async (notificationId) => {
+    const response = await apiClient.patch(`/notifications/${notificationId}/read`);
+    return response.data;
+  },
+  markAllRead: async () => {
+    const response = await apiClient.patch('/notifications/read-all');
+    return response.data;
+  },
+  createNotification: async (payload) => {
+    const response = await apiClient.post('/notifications/', payload);
     return response.data;
   },
 };
